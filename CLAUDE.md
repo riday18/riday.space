@@ -6,9 +6,9 @@ Personal portfolio for Riday Raheja, a 3D artist (product visualization, motion 
 
 - Plain static site: `index.html`, `style.css`, `app.js`. No build step, no framework. Keep it that way.
 - Content lives in `content/site.json`, `content/projects.json`, `content/experience.json`.
-- Decap CMS admin at `/admin` (`admin/index.html`, `admin/config.yml`) edits those JSON files through GitHub. Uploads go to `uploads/`.
+- Admin at `/admin`: Sveltia CMS (pinned in `admin/index.html`), a drop-in Decap replacement using the same `admin/config.yml`, edits those JSON files through GitHub. Riday signs in with a GitHub fine-grained token (no OAuth server). Uploads go to `uploads/`.
 - Code: GitHub repo `riday18/riday.space` (renamed from `portfolio` in Dec 2026). Riday's local copy is `~/Documents/riday.space`.
-- Hosting: moving from Netlify to Cloudflare Pages (project `riday-space`; Pages names can't contain dots) in Dec 2026, with DNS for riday.space on Cloudflare (registrar is GoDaddy). Admin login to move from Netlify OAuth to Sveltia CMS.
+- Hosting: Cloudflare Worker `riday-space` serving the repo as static assets, deployed automatically by Workers Builds on every push to `main` (no build command; `npx wrangler deploy`). Test address: riday-space.ridayraheja18.workers.dev. DNS for riday.space is on Cloudflare (registrar GoDaddy). `.assetsignore` keeps notes like this file off the site. Moved off Netlify in Dec 2026.
 - Preview locally with `python3 -m http.server` and open http://localhost:8000. Opening index.html directly won't load the JSON.
 
 ## Design
@@ -56,7 +56,6 @@ Personal portfolio for Riday Raheja, a 3D artist (product visualization, motion 
 
 ## Still to do
 
-- Push to GitHub, deploy on Netlify, set up the GitHub OAuth app for the admin, then point riday.space at Netlify (do the domain switch last).
 - Upload the real profile photo, desk webp and artwork images (they're in the Figma file but couldn't be exported yet).
 - Add the LinkedIn URL in Site settings (the icon stays hidden until then).
 - Relevance ratings and project years in `projects.json` are first guesses; Riday will correct them.

@@ -1,0 +1,6 @@
+# Files in the repo that should not be published on the site
+CLAUDE.md
+README.md
+.gitignore
+.assetsignore
+.netlify

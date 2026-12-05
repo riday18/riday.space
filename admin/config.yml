@@ -1,5 +1,5 @@
 # Admin setup for riday.space
-# Change "repo" to your own GitHub username and repository name.
+# Sign in with a GitHub fine-grained token that can read and write riday18/riday.space.
 backend:
   name: github
   repo: riday18/riday.space
