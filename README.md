@@ -1,4 +1,4 @@
-# riday.space portfolio
+# riday.space
 
 A fast, free-to-host site with a web admin for adding projects.
 
@@ -11,8 +11,8 @@ A fast, free-to-host site with a web admin for adding projects.
 
 ## One-time setup (about 30 minutes)
 
-1. **Put it on GitHub.** Create a free GitHub account, make a new repository called `portfolio`, and upload this whole folder to it.
-2. **Edit `admin/config.yml`.** Replace `YOUR-GITHUB-USERNAME/portfolio` with your real username and repository.
+1. **Put it on GitHub.** Create a free GitHub account, make a new repository called `riday.space`, and upload this whole folder to it.
+2. **Edit `admin/config.yml`.** Set `repo:` to your username and repository, e.g. `riday18/riday.space`.
 3. **Host it on Netlify (free).** Sign up at netlify.com with GitHub, choose "Add new site", then "Import an existing project", and pick your repository. Leave the build command empty and set the publish directory to `/`.
 4. **Allow the admin to log in.**
    - On GitHub: Settings, Developer settings, OAuth Apps, New OAuth App. Set the homepage to your Netlify site and the callback URL to `https://api.netlify.com/auth/done`.
