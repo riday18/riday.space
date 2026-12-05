@@ -8,7 +8,7 @@ Personal portfolio for Riday Raheja, a 3D artist (product visualization, motion 
 - Content lives in `content/site.json`, `content/projects.json`, `content/experience.json`.
 - Admin at `/admin`: Sveltia CMS (pinned in `admin/index.html`), a drop-in Decap replacement using the same `admin/config.yml`, edits those JSON files through GitHub. Riday signs in with a GitHub fine-grained token (no OAuth server). Uploads go to `uploads/`.
 - Code: GitHub repo `riday18/riday.space` (renamed from `portfolio` in Dec 2026). Riday's local copy is `~/Documents/riday.space`.
-- Hosting: Cloudflare Worker `riday-space` serving the repo as static assets, deployed automatically by Workers Builds on every push to `main` (no build command; `npx wrangler deploy`). Test address: riday-space.ridayraheja18.workers.dev. DNS for riday.space is on Cloudflare (registrar GoDaddy). `.assetsignore` keeps notes like this file off the site. Moved off Netlify in Dec 2026.
+- Hosting: Cloudflare Worker `riday-space` serving the repo as static assets, deployed automatically by Workers Builds on every push to `main` (no build command; `npx wrangler deploy`). riday.space and www.riday.space are Worker custom domains (Cloudflare manages their DNS records); test address: riday-space.ridayraheja18.workers.dev. DNS for riday.space is on Cloudflare (registrar GoDaddy). `.assetsignore` keeps notes like this file off the site. Moved off Netlify in Dec 2026.
 - Preview locally with `python3 -m http.server` and open http://localhost:8000. Opening index.html directly won't load the JSON.
 
 ## Design
