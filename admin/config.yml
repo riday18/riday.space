@@ -2,7 +2,7 @@
 # Change "repo" to your own GitHub username and repository name.
 backend:
   name: github
-  repo: riday18/portfolio
+  repo: riday18/riday.space
   branch: main
 
 # Lets you test the admin on your own computer (see README).
