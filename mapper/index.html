@@ -106,6 +106,13 @@ kbd{display:inline-block;min-width:17px;padding:0 4px;border:1px solid #3a4050;b
       <div id="editor" hidden>
         <div class="field"><label for="eName">Name</label><input id="eName" type="text"></div>
         <div class="field"><label for="eSrc">Shows</label><select id="eSrc"></select></div>
+        <div class="sub">Shape <span id="eShapeInfo"></span></div>
+        <div class="row">
+          <button id="eTri" title="Three-point shape, good for a sloped ceiling">Triangle</button>
+          <button id="eCustom" title="Add your own points">Custom shape</button>
+          <button id="eRect" title="Remove extra points">Back to 4 corners</button>
+        </div>
+        <p class="help" style="margin:0 0 4px">Double-click an edge in the preview to add a point. <kbd>⌥</kbd>-click a point to remove it. The round corners still set the perspective; the diamond points cut the outline.</p>
         <div class="sub">Crop: show only part of the source on this wall</div>
         <div id="sliders"></div>
         <div class="row" style="margin-top:8px">
@@ -137,6 +144,7 @@ kbd{display:inline-block;min-width:17px;padding:0 4px;border:1px solid #3a4050;b
 
     <section class="help">
       <p><b>Editing:</b> drag corners in the preview on the left. The ring on the wall follows your cursor. Hold <kbd>⇧</kbd> while dragging for fine control. Drag inside a surface to move it.</p>
+      <p><b>Odd shapes:</b> double-click any edge of the selected surface to add a point, drag the diamond points to trace the shape, <kbd>⌥</kbd>-click one to remove it. Use the round corners first to get the perspective right.</p>
       <p><b>Keys:</b> <kbd>N</kbd> new surface · <kbd>1</kbd>–<kbd>9</kbd> select · <kbd>Tab</kbd> next corner · arrows nudge 1px on the projector (<kbd>⇧</kbd> ×10, <kbd>⌥</kbd> whole surface) · <kbd>⌫</kbd> delete · <kbd>⌘Z</kbd> undo.</p>
       <p><b>OBS:</b> click Start Virtual Camera in OBS, then <i>+ Camera / OBS</i>. Point several surfaces at it and crop each to a different part of the scene.</p>
       <p>Don't capture the projector window itself, or you'll get an infinite mirror.</p>
@@ -159,7 +167,7 @@ const $ = s => document.querySelector(s);
 const TINTS = [[0.49,0.61,1],[1,0.55,0.45],[0.45,0.9,0.6],[1,0.82,0.35],[0.8,0.55,1],[0.35,0.85,0.95],[1,0.5,0.8],[0.75,0.85,0.4]];
 const KEY = 'wallmapper.v2';
 const canvas = $('#gl'), ov = $('#ov'), octx = ov.getContext('2d'), area = $('#stageArea');
-const gl = canvas.getContext('webgl2', {alpha:false, antialias:false, premultipliedAlpha:false});
+const gl = canvas.getContext('webgl2', {alpha:false, antialias:false, premultipliedAlpha:false, stencil:true});
 if (!gl) { $('#err').hidden = false; return; }
 
 let toastT = 0;
@@ -167,7 +175,7 @@ function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add
 
 /* ---------- state ---------- */
 function uid(){ return Math.random().toString(36).slice(2,9); }
-function mk(name, pts, ti){ return {id:uid(), name, pts, src:'grid', srcName:'', crop:[0,0,0,0], feather:0, bright:100, opacity:100, tint:ti % TINTS.length}; }
+function mk(name, pts, ti){ return {id:uid(), name, pts, src:'grid', srcName:'', crop:[0,0,0,0], feather:0, bright:100, opacity:100, tint:ti % TINTS.length, mask:null}; }
 function defaults(){ return { surfaces:[
   mk('Left wall',  [[.05,.16],[.32,.21],[.32,.79],[.05,.84]], 0),
   mk('Back wall',  [[.35,.21],[.65,.21],[.65,.79],[.35,.79]], 1),
@@ -187,7 +195,7 @@ function load(){
 }
 let state = load() || defaults();
 let selId = state.surfaces[0] ? state.surfaces[0].id : null;
-let selCorner = 0, hover = null;
+let selCorner = 0, selMask = -1, hover = null;
 const curSurf = () => state.surfaces.find(s => s.id === selId) || null;
 
 let saveT = 0;
@@ -359,7 +367,7 @@ function renderLists(){
     li.querySelector('.dot').style.background = rgb(TINTS[s.tint]);
     li.querySelector('.nm').textContent = (i < 9 ? (i+1) + '. ' : '') + s.name;
     li.querySelector('.meta').textContent = src ? src.name : (s.srcName ? 'missing: ' + s.srcName : 'Test grid');
-    li.onclick = () => { selId = s.id; renderLists(); renderEditor(); };
+    li.onclick = () => { selId = s.id; selMask = -1; renderLists(); renderEditor(); };
     ul.appendChild(li);
   });
   if (!state.surfaces.length) ul.innerHTML = '<li class="empty">No surfaces. Click + Surface.</li>';
@@ -388,6 +396,8 @@ function renderEditor(){
   for (const src of sources.values()) { const o = document.createElement('option'); o.value = src.id; o.textContent = src.name; sel.appendChild(o); }
   if (!sources.has(s.src)) { const o = document.createElement('option'); o.value = s.src; o.textContent = `Missing: ${s.srcName || 'source'} (re-add it)`; sel.appendChild(o); }
   sel.value = s.src;
+  $('#eRect').hidden = !s.mask; $('#eCustom').hidden = !!s.mask;
+  $('#eShapeInfo').textContent = s.mask ? `· ${s.mask.length} points` : '· 4 corners';
   SL.forEach(([k]) => { const v = k[0] === 'c' ? s.crop[+k[1]] : s[k]; $('#e_'+k).value = v; $('#o_'+k).textContent = v + '%'; });
 }
 $('#eName').addEventListener('focus', pushUndo);
@@ -398,6 +408,10 @@ $('#eSrc').addEventListener('change', e => {
   s.srcName = src && src.kind !== 'grid' && src.kind !== 'black' ? src.name : ''; changed();
 });
 $('#eReset').addEventListener('click', () => { const s = curSurf(); if (!s) return; pushUndo(); s.pts = [[.35,.3],[.65,.3],[.65,.7],[.35,.7]]; changed(); });
+function setMask(m, msg){ const s = curSurf(); if (!s) return; pushUndo(); s.mask = m; selMask = -1; changed(); if (msg) toast(msg); }
+$('#eTri').addEventListener('click', () => setMask([[.5,0],[1,1],[0,1]], 'Triangle: drag the diamond points to fit'));
+$('#eCustom').addEventListener('click', () => setMask([[0,0],[1,0],[1,1],[0,1]], 'Double-click any edge in the preview to add a point'));
+$('#eRect').addEventListener('click', () => setMask(null, 'Back to 4 corners'));
 $('#eDup').addEventListener('click', () => {
   const s = curSurf(); if (!s) return; pushUndo();
   const c = JSON.parse(JSON.stringify(s)); c.id = uid(); c.name = s.name + ' copy'; c.tint = state.surfaces.length % TINTS.length;
@@ -455,8 +469,29 @@ function inv3(m){
   return [A/det, -(b*i-c*h)/det, (b*f-c*e)/det, B/det, (a*i-c*g)/det, -(a*f-c*d)/det, C/det, -(a*h-b*g)/det, (a*e-b*d)/det];
 }
 function toUV(Hi, x, y){ const X = Hi[0]*x+Hi[1]*y+Hi[2], Y = Hi[3]*x+Hi[4]*y+Hi[5], Z = Hi[6]*x+Hi[7]*y+Hi[8]; return Math.abs(Z) < 1e-12 ? null : [X/Z, Y/Z]; }
-function inside(s, u, v){ const Hi = inv3(sq2quad(s.pts)); if (!Hi) return false; const q = toUV(Hi, u, v); return !!q && q[0] >= 0 && q[0] <= 1 && q[1] >= 0 && q[1] <= 1; }
-const centroid = pts => [(pts[0][0]+pts[1][0]+pts[2][0]+pts[3][0])/4, (pts[0][1]+pts[1][1]+pts[2][1]+pts[3][1])/4];
+function uvToScr(Hm, u, v){ const X = Hm[0]*u+Hm[1]*v+Hm[2], Y = Hm[3]*u+Hm[4]*v+Hm[5], Z = Hm[6]*u+Hm[7]*v+Hm[8]; return [X/Z, Y/Z]; }
+function ptInPoly(poly, x, y){
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if (((yi > y) !== (yj > y)) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+// visible outline in normalised screen space (the mask follows the surface's corners)
+function shapeScr(s){ if (!s.mask) return s.pts; const Hm = sq2quad(s.pts); return Hm ? s.mask.map(m => uvToScr(Hm, m[0], m[1])) : s.pts; }
+function scrToUV(s, x, y){ const Hi = inv3(sq2quad(s.pts)); if (!Hi) return null; const q = toUV(Hi, x, y); return q && [Math.min(1, Math.max(0, q[0])), Math.min(1, Math.max(0, q[1]))]; }
+function inside(s, u, v){
+  const Hi = inv3(sq2quad(s.pts)); if (!Hi) return false; const q = toUV(Hi, u, v);
+  if (!q || q[0] < 0 || q[0] > 1 || q[1] < 0 || q[1] > 1) return false;
+  return !s.mask || ptInPoly(s.mask, q[0], q[1]);
+}
+const centroid = pts => { let x = 0, y = 0; pts.forEach(p => { x += p[0]; y += p[1]; }); return [x / pts.length, y / pts.length]; };
+function segDist(px, py, a, b){
+  const dx = b[0]-a[0], dy = b[1]-a[1], L = dx*dx + dy*dy;
+  const t = L ? Math.max(0, Math.min(1, ((px-a[0])*dx + (py-a[1])*dy) / L)) : 0;
+  return Math.hypot(px - (a[0] + t*dx), py - (a[1] + t*dy));
+}
 
 /* ---------- preview sizing ---------- */
 let view = {x:0, y:0, w:1, h:1}, cdpr = 1;
@@ -485,12 +520,26 @@ const HIT = 14;
 function local(e){ const r = ov.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
 ov.addEventListener('pointerdown', e => {
   const [x, y] = local(e), W = view.w, H = view.h, sel = curSurf();
+  if (sel && sel.mask) {
+    // a point sitting on a round corner is grabbed by its centre; the ring around it moves the corner
+    const P = shapeScr(sel);
+    const onCorner = p => sel.pts.some(c => Math.hypot((c[0]-p[0])*W, (c[1]-p[1])*H) < HIT);
+    for (let i = 0; i < P.length; i++) if (Math.hypot(P[i][0]*W - x, P[i][1]*H - y) <= (onCorner(P[i]) ? 6 : HIT)) {
+      if (e.altKey) {
+        if (sel.mask.length <= 3) return toast('A shape needs at least 3 points');
+        pushUndo(); sel.mask.splice(i, 1); selMask = -1; changed(); return;
+      }
+      pushUndo(); selMask = i;
+      drag = {s:sel, m:i, x:e.clientX, y:e.clientY, origScr:P[i].slice()};
+      ov.setPointerCapture(e.pointerId); return;
+    }
+  }
   const order = (sel ? [sel] : []).concat([...state.surfaces].reverse().filter(s => s !== sel));
   for (const s of order) for (let i = 0; i < 4; i++) if (Math.hypot(s.pts[i][0]*W - x, s.pts[i][1]*H - y) <= HIT) return startDrag(s, i, e);
   for (const s of [...state.surfaces].reverse()) if (inside(s, x/W, y/H)) return startDrag(s, -1, e);
 });
 function startDrag(s, i, e){
-  pushUndo(); selId = s.id; if (i >= 0) selCorner = i;
+  pushUndo(); if (s.id !== selId || i >= 0) selMask = -1; selId = s.id; if (i >= 0) selCorner = i;
   drag = {s, i, x:e.clientX, y:e.clientY, orig:s.pts.map(p => p.slice())};
   ov.setPointerCapture(e.pointerId); renderLists(); renderEditor();
 }
@@ -500,17 +549,37 @@ ov.addEventListener('pointermove', e => {
   $('#hoverInfo').textContent = `x ${Math.round(hover[0]*state.outW)} · y ${Math.round(hover[1]*state.outH)} px on projector`;
   if (!drag) {
     let cur = 'crosshair';
-    outer: for (const s of state.surfaces) for (const p of s.pts) if (Math.hypot(p[0]*W-x, p[1]*H-y) <= HIT) { cur = 'grab'; break outer; }
+    const sel = curSurf();
+    if (sel && sel.mask && shapeScr(sel).some(p => Math.hypot(p[0]*W-x, p[1]*H-y) <= HIT)) cur = e.altKey ? 'not-allowed' : 'grab';
+    if (cur === 'crosshair') outer: for (const s of state.surfaces) for (const p of s.pts) if (Math.hypot(p[0]*W-x, p[1]*H-y) <= HIT) { cur = 'grab'; break outer; }
     if (cur === 'crosshair' && state.surfaces.some(s => inside(s, x/W, y/H))) cur = 'move';
     ov.style.cursor = cur; return;
   }
   const k = e.shiftKey ? 0.2 : 1;
   const dx = (e.clientX - drag.x) / W * k, dy = (e.clientY - drag.y) / H * k;
+  if (drag.m != null) {
+    const p = [drag.origScr[0] + dx, drag.origScr[1] + dy], q = scrToUV(drag.s, p[0], p[1]);
+    if (q) drag.s.mask[drag.m] = q; hover = p; return;
+  }
   if (drag.i >= 0) { drag.s.pts[drag.i] = [drag.orig[drag.i][0] + dx, drag.orig[drag.i][1] + dy]; hover = drag.s.pts[drag.i].slice(); }
   else drag.s.pts = drag.orig.map(p => [p[0] + dx, p[1] + dy]);
 });
 ov.addEventListener('pointerleave', () => { if (!drag) { hover = null; $('#hoverInfo').textContent = ''; } });
-const endDrag = () => { if (drag) { drag = null; save(); } };
+const endDrag = () => { if (drag) { const wasMask = drag.m != null; drag = null; save(); if (wasMask) renderEditor(); } };
+ov.addEventListener('dblclick', e => {
+  const s = curSurf(); if (!s) return;
+  const [x, y] = local(e), W = view.w, H = view.h;
+  const P = shapeScr(s).map(p => [p[0]*W, p[1]*H]);
+  let best = -1, bd = 12;
+  for (let i = 0; i < P.length; i++) { const d = segDist(x, y, P[i], P[(i+1) % P.length]); if (d < bd) { bd = d; best = i; } }
+  if (best < 0) return toast(`Double-click on an edge of ${s.name} to add a point`);
+  const q = scrToUV(s, x/W, y/H); if (!q) return;
+  undoStack.pop(); // the double-click's own pointerdowns pushed undo steps
+  pushUndo();
+  if (!s.mask) s.mask = [[0,0],[1,0],[1,1],[0,1]];
+  s.mask.splice(best + 1, 0, q); selMask = best + 1; drag = null;
+  changed(); toast('Point added. Drag it into place; ⌥-click removes it.');
+});
 ov.addEventListener('pointerup', endDrag);
 ov.addEventListener('pointercancel', endDrag);
 
@@ -529,18 +598,30 @@ function onKey(e){
   else if (lk === 'f' && !outOpen()) toast('Open the projector window first, then press F inside it');
   else if (lk === 'f') toast('Click the projector window, then press F there');
   else if (lk === 'n') addSurface();
-  else if (k === 'Tab' && s) { e.preventDefault(); selCorner = (selCorner + (e.shiftKey ? 3 : 1)) % 4; }
+  else if (k === 'Tab' && s) {
+    e.preventDefault();
+    if (s.mask && selMask >= 0) selMask = (selMask + (e.shiftKey ? s.mask.length - 1 : 1)) % s.mask.length;
+    else selCorner = (selCorner + (e.shiftKey ? 3 : 1)) % 4;
+  }
+  else if (k === 'Escape') selMask = -1;
   else if (k.startsWith('Arrow') && s) {
     e.preventDefault();
     const now = Date.now(); if (now - lastNudge > 700) pushUndo(); lastNudge = now;
     const n = e.shiftKey ? 10 : 1, W = state.outW, H = state.outH;
     const d = {ArrowLeft:[-n/W,0], ArrowRight:[n/W,0], ArrowUp:[0,-n/H], ArrowDown:[0,n/H]}[k];
     if (e.altKey) s.pts = s.pts.map(p => [p[0]+d[0], p[1]+d[1]]);
+    else if (s.mask && selMask >= 0) { const p = shapeScr(s)[selMask], q = scrToUV(s, p[0]+d[0], p[1]+d[1]); if (q) s.mask[selMask] = q; }
     else s.pts[selCorner] = [s.pts[selCorner][0]+d[0], s.pts[selCorner][1]+d[1]];
     save();
   }
-  else if ((k === 'Delete' || k === 'Backspace') && s) { e.preventDefault(); deleteSurface(s.id); }
-  else if (/^[1-9]$/.test(k)) { const x = state.surfaces[+k - 1]; if (x) { selId = x.id; renderLists(); renderEditor(); } }
+  else if ((k === 'Delete' || k === 'Backspace') && s) {
+    e.preventDefault();
+    if (s.mask && selMask >= 0) {
+      if (s.mask.length <= 3) return toast('A shape needs at least 3 points');
+      pushUndo(); s.mask.splice(selMask, 1); selMask = -1; changed();
+    } else deleteSurface(s.id);
+  }
+  else if (/^[1-9]$/.test(k)) { const x = state.surfaces[+k - 1]; if (x) { selId = x.id; selMask = -1; renderLists(); renderEditor(); } }
 }
 addEventListener('keydown', onKey);
 
@@ -596,6 +677,30 @@ const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
 const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb);
 gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
 const pl = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(pl); gl.vertexAttribPointer(pl, 2, gl.FLOAT, false, 0, 0);
+// stencil pass for custom shapes: a triangle fan with INVERT fills any simple polygon, concave ones too
+const prog2 = gl.createProgram();
+gl.attachShader(prog2, sh(gl.VERTEX_SHADER, VS));
+gl.attachShader(prog2, sh(gl.FRAGMENT_SHADER, `#version 300 es
+precision mediump float; out vec4 o; void main(){ o = vec4(1.0); }`));
+gl.linkProgram(prog2); if (!gl.getProgramParameter(prog2, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog2));
+const vao2 = gl.createVertexArray(); gl.bindVertexArray(vao2);
+const vb2 = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb2);
+const pl2 = gl.getAttribLocation(prog2, 'p'); gl.enableVertexAttribArray(pl2); gl.vertexAttribPointer(pl2, 2, gl.FLOAT, false, 0, 0);
+function stencilShape(s){
+  const Hm = sq2quad(s.pts); if (!Hm) return false;
+  const v = [];
+  for (const m of s.mask) { const q = uvToScr(Hm, m[0], m[1]); v.push(q[0]*2 - 1, 1 - q[1]*2); }
+  gl.useProgram(prog2); gl.bindVertexArray(vao2); gl.bindBuffer(gl.ARRAY_BUFFER, vb2);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.DYNAMIC_DRAW);
+  gl.enable(gl.STENCIL_TEST); gl.stencilMask(1); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT);
+  gl.colorMask(false, false, false, false);
+  gl.stencilFunc(gl.ALWAYS, 0, 1); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INVERT);
+  gl.drawArrays(gl.TRIANGLE_FAN, 0, s.mask.length);
+  gl.colorMask(true, true, true, true);
+  gl.stencilFunc(gl.EQUAL, 1, 1); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+  gl.useProgram(prog); gl.bindVertexArray(vao);
+  return true;
+}
 function upload(tex, el){ gl.bindTexture(gl.TEXTURE_2D, tex); try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, el); return true; } catch(e) { return false; } }
 function cropRect(c){ const l = c[0]/100, t = c[1]/100, r = c[2]/100, b = c[3]/100; return [Math.min(l, .99), Math.min(t, .99), Math.max(.01, 1-l-r), Math.max(.01, 1-t-b)]; }
 
@@ -603,7 +708,12 @@ function cropRect(c){ const l = c[0]/100, t = c[1]/100, r = c[2]/100, b = c[3]/1
 function drawGuides(ctx, W, H, u, showCursor){
   for (const s of state.surfaces) {
     const sel = s.id === selId, col = rgb(TINTS[s.tint]);
-    const P = s.pts.map(p => [p[0]*W, p[1]*H]);
+    const Q = s.pts.map(p => [p[0]*W, p[1]*H]);
+    const P = shapeScr(s).map(p => [p[0]*W, p[1]*H]);
+    if (sel && s.mask) {
+      ctx.beginPath(); Q.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath();
+      ctx.lineWidth = u; ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.setLineDash([3*u, 4*u]); ctx.stroke(); ctx.setLineDash([]);
+    }
     ctx.beginPath(); P.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath();
     ctx.lineWidth = (sel ? 2.5 : 1.5) * u; ctx.strokeStyle = col; ctx.setLineDash(sel ? [] : [7*u, 5*u]); ctx.stroke(); ctx.setLineDash([]);
     const c = centroid(P);
@@ -612,11 +722,26 @@ function drawGuides(ctx, W, H, u, showCursor){
     ctx.fillStyle = 'rgba(10,12,16,.82)'; ctx.beginPath(); ctx.roundRect(c[0]-tw/2, c[1]-13*u, tw, 26*u, 13*u); ctx.fill();
     ctx.strokeStyle = col; ctx.lineWidth = u; ctx.stroke();
     ctx.fillStyle = '#fff'; ctx.fillText(label, c[0], c[1] + .5*u);
-    if (sel) P.forEach((p, i) => {
-      ctx.beginPath(); ctx.arc(p[0], p[1], (i === selCorner ? 9 : 7) * u, 0, Math.PI*2);
-      ctx.fillStyle = i === selCorner ? col : '#fff'; ctx.fill();
-      ctx.lineWidth = 2*u; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.stroke();
-    });
+    if (sel) {
+      Q.forEach((p, i) => {
+        const on = i === selCorner && selMask < 0;
+        if (s.mask) { // hollow ring so a diamond point can sit in the middle
+          ctx.beginPath(); ctx.arc(p[0], p[1], 12 * u, 0, Math.PI*2);
+          ctx.lineWidth = 5*u; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.stroke();
+          ctx.lineWidth = 3*u; ctx.strokeStyle = on ? col : '#fff'; ctx.stroke();
+          return;
+        }
+        ctx.beginPath(); ctx.arc(p[0], p[1], (on ? 9 : 7) * u, 0, Math.PI*2);
+        ctx.fillStyle = on ? col : '#fff'; ctx.fill();
+        ctx.lineWidth = 2*u; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.stroke();
+      });
+      if (s.mask) P.forEach((p, i) => {
+        const on = i === selMask, r = (on ? 8 : 6) * u;
+        ctx.beginPath(); ctx.moveTo(p[0], p[1]-r); ctx.lineTo(p[0]+r, p[1]); ctx.lineTo(p[0], p[1]+r); ctx.lineTo(p[0]-r, p[1]); ctx.closePath();
+        ctx.fillStyle = on ? '#fff' : col; ctx.fill();
+        ctx.lineWidth = 2*u; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.stroke();
+      });
+    }
   }
   if (showCursor && hover) {
     const x = hover[0]*W, y = hover[1]*H, r = 16*u;
@@ -661,6 +786,7 @@ function frame(){
   gl.activeTexture(gl.TEXTURE0); gl.uniform1i(U.uTex, 0);
   for (const s of state.surfaces) {
     const Hi = inv3(sq2quad(s.pts)); if (!Hi) continue;
+    const masked = !!(s.mask && s.mask.length >= 3) && stencilShape(s);
     gl.uniformMatrix3fv(U.uH, false, [Hi[0],Hi[3],Hi[6], Hi[1],Hi[4],Hi[7], Hi[2],Hi[5],Hi[8]]);
     const src = sources.get(s.src);
     let mode = 1;
@@ -673,6 +799,7 @@ function frame(){
     gl.uniform1f(U.uBright, s.bright / 100);
     gl.uniform1f(U.uOpacity, s.opacity / 100);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (masked) gl.disable(gl.STENCIL_TEST);
   }
   // copy to the projector window in the same frame, then add guides there if wanted
   if (outOpen() && outCtx) {
