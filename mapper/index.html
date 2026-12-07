@@ -130,6 +130,7 @@ kbd{display:inline-block;min-width:17px;padding:0 4px;border:1px solid #3a4050;b
       <h3>On the wall</h3>
       <label class="chk"><input type="checkbox" id="optGuides"> Outlines, corners and cursor on the wall <kbd>H</kbd></label>
       <label class="chk"><input type="checkbox" id="optGrid"> Calibration grid on every surface <kbd>G</kbd></label>
+      <div class="sl" style="margin-top:8px"><span title="How far past the projector edge you can see and drag, as a share of the projection">Margin</span><input type="range" id="optMargin" min="5" max="80" step="5"><output id="oMargin"></output></div>
       <p class="help" style="margin:6px 0 0">Keep outlines on while you line things up, then press <kbd>H</kbd> so the wall shows only your content.</p>
     </section>
 
@@ -206,7 +207,7 @@ const undoStack = [];
 function pushUndo(){ undoStack.push(JSON.stringify(state)); if (undoStack.length > 80) undoStack.shift(); }
 function doUndo(){
   const s = undoStack.pop(); if (!s) return toast('Nothing to undo');
-  const keep = {outW:state.outW, outH:state.outH};
+  const keep = {outW:state.outW, outH:state.outH, margin:state.margin};
   state = Object.assign(JSON.parse(s), keep);
   if (!curSurf()) selId = state.surfaces[0] ? state.surfaces[0].id : null;
   changed();
@@ -435,7 +436,11 @@ $('#eDown').addEventListener('click', () => reorder(-1));
 $('#eDel').addEventListener('click', () => { if (selId) deleteSurface(selId); });
 
 /* ---------- view + layout ---------- */
-function syncView(){ $('#optGrid').checked = !!state.grid; $('#optGuides').checked = !!state.guides; }
+function syncView(){
+  $('#optGrid').checked = !!state.grid; $('#optGuides').checked = !!state.guides;
+  const m = state.margin ?? 30; $('#optMargin').value = m; $('#oMargin').textContent = m + '%';
+}
+$('#optMargin').addEventListener('input', e => { state.margin = +e.target.value; $('#oMargin').textContent = state.margin + '%'; save(); });
 $('#optGrid').addEventListener('change', e => { state.grid = e.target.checked; save(); });
 $('#optGuides').addEventListener('change', e => { state.guides = e.target.checked; save(); });
 $('#btnUndo').addEventListener('click', doUndo);
@@ -452,7 +457,7 @@ $('#impFile').addEventListener('change', async e => {
 let resetArm = 0;
 $('#btnReset').addEventListener('click', e => {
   const b = e.currentTarget;
-  if (Date.now() - resetArm < 3000) { pushUndo(); const k = {outW:state.outW, outH:state.outH}; state = Object.assign(defaults(), k); selId = state.surfaces[0].id; changed(); b.textContent = 'Reset all'; resetArm = 0; toast('Reset to 3 walls (⌘Z to undo)'); }
+  if (Date.now() - resetArm < 3000) { pushUndo(); const k = {outW:state.outW, outH:state.outH, margin:state.margin}; state = Object.assign(defaults(), k); selId = state.surfaces[0].id; changed(); b.textContent = 'Reset all'; resetArm = 0; toast('Reset to 3 walls (⌘Z to undo)'); }
   else { resetArm = Date.now(); b.textContent = 'Click again'; setTimeout(() => { b.textContent = 'Reset all'; }, 3000); }
 });
 
@@ -502,23 +507,29 @@ function segDist(px, py, a, b){
 }
 
 /* ---------- preview sizing ---------- */
-// M = margin (px) shown around the projection in the preview, so handles past the edge stay reachable
-let view = {x:0, y:0, w:1, h:1}, cdpr = 1, M = 60;
+// margin around the projection in the preview, as a share of the projection's size (F),
+// so handles past the edge stay reachable. Mx/My are the same margin in pixels.
+const INSET = 16;
+let view = {x:0, y:0, w:1, h:1}, cdpr = 1, F = 0.3, Mx = 60, My = 60;
 function layout(){
-  const r = area.getBoundingClientRect(), pad = 12;
-  M = Math.round(Math.max(36, Math.min(110, Math.min(r.width, r.height) * 0.1)));
-  const aw = Math.max(50, r.width - 2*(pad + M)), ah = Math.max(50, r.height - 2*(pad + M)), asp = state.outW / state.outH;
-  let w = aw, h = aw / asp; if (h > ah) { h = ah; w = ah * asp; }
+  const r = area.getBoundingClientRect(), pad = 12, asp = state.outW / state.outH;
+  // grow past the slider setting when a corner is already further out, so nothing is ever hidden
+  let over = 0;
+  state.surfaces.forEach(s => s.pts.forEach(p => { over = Math.max(over, -p[0], p[0] - 1, -p[1], p[1] - 1); }));
+  F = Math.min(1.5, Math.max((state.margin ?? 30) / 100, over));
+  const aw = Math.max(50, r.width - 2*(pad + INSET)), ah = Math.max(50, r.height - 2*(pad + INSET));
+  let w = Math.min(aw / (1 + 2*F), ah / (1 + 2*F) * asp), h = w / asp;
   view = {x: Math.round((r.width - w) / 2), y: Math.round((r.height - h) / 2), w: Math.round(w), h: Math.round(h)};
+  Mx = Math.round(F * view.w) + INSET; My = Math.round(F * view.h) + INSET;
   const set = (c, x, y, w, h) => { c.style.left = x + 'px'; c.style.top = y + 'px'; c.style.width = w + 'px'; c.style.height = h + 'px'; };
   set(canvas, view.x, view.y, view.w, view.h);
-  set(ov, view.x - M, view.y - M, view.w + 2*M, view.h + 2*M);
+  set(ov, view.x - Mx, view.y - My, view.w + 2*Mx, view.h + 2*My);
   cdpr = Math.min(devicePixelRatio || 1, 2);
-  const ow = Math.round((view.w + 2*M) * cdpr), oh = Math.round((view.h + 2*M) * cdpr);
+  const ow = Math.round((view.w + 2*Mx) * cdpr), oh = Math.round((view.h + 2*My) * cdpr);
   if (ov.width !== ow || ov.height !== oh) { ov.width = ow; ov.height = oh; }
 }
 // keep a corner inside the visible margin
-function clampPt(p){ const mx = (M - 16) / view.w, my = (M - 16) / view.h; return [Math.min(1 + mx, Math.max(-mx, p[0])), Math.min(1 + my, Math.max(-my, p[1]))]; }
+function clampPt(p){ const mx = F, my = F; return [Math.min(1 + mx, Math.max(-mx, p[0])), Math.min(1 + my, Math.max(-my, p[1]))]; }
 let rescued = false;
 function rescue(){ // bring back corners that were dragged out of reach before the margin existed
   let n = 0;
@@ -537,7 +548,7 @@ function glSize(){
 /* ---------- pointer editing in the preview ---------- */
 let drag = null;
 const HIT = 14;
-function local(e){ const r = ov.getBoundingClientRect(); return [e.clientX - r.left - M, e.clientY - r.top - M]; }
+function local(e){ const r = ov.getBoundingClientRect(); return [e.clientX - r.left - Mx, e.clientY - r.top - My]; }
 ov.addEventListener('pointerdown', e => {
   const [x, y] = local(e), W = view.w, H = view.h, sel = curSurf();
   if (sel && sel.mask) {
@@ -584,7 +595,7 @@ ov.addEventListener('pointermove', e => {
   if (drag.i >= 0) { drag.s.pts[drag.i] = clampPt([drag.orig[drag.i][0] + dx, drag.orig[drag.i][1] + dy]); hover = drag.s.pts[drag.i].slice(); }
   else {
     // move the whole surface, but stop when any corner reaches the edge of the margin
-    const mx = (M - 16) / W, my = (M - 16) / H;
+    const mx = F, my = F;
     const xs = drag.orig.map(p => p[0]), ys = drag.orig.map(p => p[1]);
     const cdx = Math.min(1 + mx - Math.max(...xs), Math.max(-mx - Math.min(...xs), dx));
     const cdy = Math.min(1 + my - Math.max(...ys), Math.max(-my - Math.min(...ys), dy));
@@ -839,11 +850,11 @@ function frame(){
     } catch(e) {}
   }
   // preview overlay on the laptop
-  const OW = view.w + 2*M, OH = view.h + 2*M;
+  const OW = view.w + 2*Mx, OH = view.h + 2*My;
   octx.setTransform(cdpr, 0, 0, cdpr, 0, 0); octx.clearRect(0, 0, OW, OH);
   // margin: faint stripes = off the edge of the projector
   octx.save();
-  octx.beginPath(); octx.rect(0, 0, OW, OH); octx.rect(M, M, view.w, view.h); octx.clip('evenodd');
+  octx.beginPath(); octx.rect(0, 0, OW, OH); octx.rect(Mx, My, view.w, view.h); octx.clip('evenodd');
   octx.fillStyle = 'rgba(255,255,255,.025)'; octx.fillRect(0, 0, OW, OH);
   octx.strokeStyle = 'rgba(255,255,255,.05)'; octx.lineWidth = 1; octx.beginPath();
   for (let i = -OH; i < OW; i += 12) { octx.moveTo(i, OH); octx.lineTo(i + OH, 0); }
@@ -851,7 +862,7 @@ function frame(){
   octx.strokeStyle = 'rgba(255,255,255,.12)'; octx.setLineDash([4, 4]); octx.strokeRect(.5, .5, OW - 1, OH - 1); octx.setLineDash([]);
   octx.fillStyle = 'rgba(255,255,255,.35)'; octx.font = '11px -apple-system, system-ui, sans-serif'; octx.textAlign = 'left'; octx.textBaseline = 'top';
   octx.fillText('off the projector', 6, 5);
-  octx.translate(M, M);
+  octx.translate(Mx, My);
   drawGuides(octx, view.w, view.h, 1, false);
   schedule();
 }
