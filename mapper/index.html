@@ -116,6 +116,7 @@ kbd{display:inline-block;min-width:17px;padding:0 4px;border:1px solid #3a4050;b
         <div class="sub">Crop: show only part of the source on this wall</div>
         <div id="sliders"></div>
         <div class="row" style="margin-top:8px">
+          <button id="eRot" title="Turn the content a quarter turn; the outline stays where it is">Rotate 90°</button>
           <button id="eReset">Reset shape</button>
           <button id="eDup">Duplicate</button>
           <button id="eUp" title="Draw on top">Front</button>
@@ -408,6 +409,13 @@ $('#eSrc').addEventListener('change', e => {
   s.srcName = src && src.kind !== 'grid' && src.kind !== 'black' ? src.name : ''; changed();
 });
 $('#eReset').addEventListener('click', () => { const s = curSurf(); if (!s) return; pushUndo(); s.pts = [[.35,.3],[.65,.3],[.65,.7],[.35,.7]]; changed(); });
+$('#eRot').addEventListener('click', () => {
+  // reorder the corners so the content turns 90° clockwise in place; remap the outline so it stays put
+  const s = curSurf(); if (!s) return; pushUndo();
+  const p = s.pts; s.pts = [p[3], p[0], p[1], p[2]];
+  if (s.mask) s.mask = s.mask.map(([u, v]) => [1 - v, u]);
+  selCorner = (selCorner + 1) % 4; changed();
+});
 function setMask(m, msg){ const s = curSurf(); if (!s) return; pushUndo(); s.mask = m; selMask = -1; changed(); if (msg) toast(msg); }
 $('#eTri').addEventListener('click', () => setMask([[.5,0],[1,1],[0,1]], 'Triangle: drag the diamond points to fit'));
 $('#eCustom').addEventListener('click', () => setMask([[0,0],[1,0],[1,1],[0,1]], 'Double-click any edge in the preview to add a point'));
