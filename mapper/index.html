@@ -494,16 +494,28 @@ function segDist(px, py, a, b){
 }
 
 /* ---------- preview sizing ---------- */
-let view = {x:0, y:0, w:1, h:1}, cdpr = 1;
+// M = margin (px) shown around the projection in the preview, so handles past the edge stay reachable
+let view = {x:0, y:0, w:1, h:1}, cdpr = 1, M = 60;
 function layout(){
-  const r = area.getBoundingClientRect(), pad = 24;
-  const aw = Math.max(50, r.width - pad*2), ah = Math.max(50, r.height - pad*2), asp = state.outW / state.outH;
+  const r = area.getBoundingClientRect(), pad = 12;
+  M = Math.round(Math.max(36, Math.min(110, Math.min(r.width, r.height) * 0.1)));
+  const aw = Math.max(50, r.width - 2*(pad + M)), ah = Math.max(50, r.height - 2*(pad + M)), asp = state.outW / state.outH;
   let w = aw, h = aw / asp; if (h > ah) { h = ah; w = ah * asp; }
   view = {x: Math.round((r.width - w) / 2), y: Math.round((r.height - h) / 2), w: Math.round(w), h: Math.round(h)};
-  for (const c of [canvas, ov]) { c.style.left = view.x + 'px'; c.style.top = view.y + 'px'; c.style.width = view.w + 'px'; c.style.height = view.h + 'px'; }
+  const set = (c, x, y, w, h) => { c.style.left = x + 'px'; c.style.top = y + 'px'; c.style.width = w + 'px'; c.style.height = h + 'px'; };
+  set(canvas, view.x, view.y, view.w, view.h);
+  set(ov, view.x - M, view.y - M, view.w + 2*M, view.h + 2*M);
   cdpr = Math.min(devicePixelRatio || 1, 2);
-  const ow = Math.round(view.w * cdpr), oh = Math.round(view.h * cdpr);
+  const ow = Math.round((view.w + 2*M) * cdpr), oh = Math.round((view.h + 2*M) * cdpr);
   if (ov.width !== ow || ov.height !== oh) { ov.width = ow; ov.height = oh; }
+}
+// keep a corner inside the visible margin
+function clampPt(p){ const mx = (M - 16) / view.w, my = (M - 16) / view.h; return [Math.min(1 + mx, Math.max(-mx, p[0])), Math.min(1 + my, Math.max(-my, p[1]))]; }
+let rescued = false;
+function rescue(){ // bring back corners that were dragged out of reach before the margin existed
+  let n = 0;
+  state.surfaces.forEach(s => { s.pts = s.pts.map(p => { const q = clampPt(p); if (q[0] !== p[0] || q[1] !== p[1]) n++; return q; }); });
+  if (n) { save(); toast(`Brought ${n} off-screen corner${n > 1 ? 's' : ''} back into reach`); }
 }
 function glSize(){
   // render at projector resolution when it is open, otherwise at preview size
@@ -517,7 +529,7 @@ function glSize(){
 /* ---------- pointer editing in the preview ---------- */
 let drag = null;
 const HIT = 14;
-function local(e){ const r = ov.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+function local(e){ const r = ov.getBoundingClientRect(); return [e.clientX - r.left - M, e.clientY - r.top - M]; }
 ov.addEventListener('pointerdown', e => {
   const [x, y] = local(e), W = view.w, H = view.h, sel = curSurf();
   if (sel && sel.mask) {
@@ -561,8 +573,15 @@ ov.addEventListener('pointermove', e => {
     const p = [drag.origScr[0] + dx, drag.origScr[1] + dy], q = scrToUV(drag.s, p[0], p[1]);
     if (q) drag.s.mask[drag.m] = q; hover = p; return;
   }
-  if (drag.i >= 0) { drag.s.pts[drag.i] = [drag.orig[drag.i][0] + dx, drag.orig[drag.i][1] + dy]; hover = drag.s.pts[drag.i].slice(); }
-  else drag.s.pts = drag.orig.map(p => [p[0] + dx, p[1] + dy]);
+  if (drag.i >= 0) { drag.s.pts[drag.i] = clampPt([drag.orig[drag.i][0] + dx, drag.orig[drag.i][1] + dy]); hover = drag.s.pts[drag.i].slice(); }
+  else {
+    // move the whole surface, but stop when any corner reaches the edge of the margin
+    const mx = (M - 16) / W, my = (M - 16) / H;
+    const xs = drag.orig.map(p => p[0]), ys = drag.orig.map(p => p[1]);
+    const cdx = Math.min(1 + mx - Math.max(...xs), Math.max(-mx - Math.min(...xs), dx));
+    const cdy = Math.min(1 + my - Math.max(...ys), Math.max(-my - Math.min(...ys), dy));
+    drag.s.pts = drag.orig.map(p => [p[0] + cdx, p[1] + cdy]);
+  }
 });
 ov.addEventListener('pointerleave', () => { if (!drag) { hover = null; $('#hoverInfo').textContent = ''; } });
 const endDrag = () => { if (drag) { const wasMask = drag.m != null; drag = null; save(); if (wasMask) renderEditor(); } };
@@ -611,7 +630,7 @@ function onKey(e){
     const d = {ArrowLeft:[-n/W,0], ArrowRight:[n/W,0], ArrowUp:[0,-n/H], ArrowDown:[0,n/H]}[k];
     if (e.altKey) s.pts = s.pts.map(p => [p[0]+d[0], p[1]+d[1]]);
     else if (s.mask && selMask >= 0) { const p = shapeScr(s)[selMask], q = scrToUV(s, p[0]+d[0], p[1]+d[1]); if (q) s.mask[selMask] = q; }
-    else s.pts[selCorner] = [s.pts[selCorner][0]+d[0], s.pts[selCorner][1]+d[1]];
+    else s.pts[selCorner] = clampPt([s.pts[selCorner][0]+d[0], s.pts[selCorner][1]+d[1]]);
     save();
   }
   else if ((k === 'Delete' || k === 'Backspace') && s) {
@@ -772,6 +791,7 @@ function frame(){
     clearTimeout(aspSave); aspSave = setTimeout(save, 600);
   }
   layout(); glSize();
+  if (!rescued && view.w > 60) { rescued = true; rescue(); }
   for (const s of sources.values()) {
     if (!s.tex || !s.el) continue;
     if (s.kind === 'image') { if (s.dirty && upload(s.tex, s.el)) { s.dirty = false; s.ready = true; } }
@@ -811,7 +831,19 @@ function frame(){
     } catch(e) {}
   }
   // preview overlay on the laptop
-  octx.setTransform(cdpr, 0, 0, cdpr, 0, 0); octx.clearRect(0, 0, view.w, view.h);
+  const OW = view.w + 2*M, OH = view.h + 2*M;
+  octx.setTransform(cdpr, 0, 0, cdpr, 0, 0); octx.clearRect(0, 0, OW, OH);
+  // margin: faint stripes = off the edge of the projector
+  octx.save();
+  octx.beginPath(); octx.rect(0, 0, OW, OH); octx.rect(M, M, view.w, view.h); octx.clip('evenodd');
+  octx.fillStyle = 'rgba(255,255,255,.025)'; octx.fillRect(0, 0, OW, OH);
+  octx.strokeStyle = 'rgba(255,255,255,.05)'; octx.lineWidth = 1; octx.beginPath();
+  for (let i = -OH; i < OW; i += 12) { octx.moveTo(i, OH); octx.lineTo(i + OH, 0); }
+  octx.stroke(); octx.restore();
+  octx.strokeStyle = 'rgba(255,255,255,.12)'; octx.setLineDash([4, 4]); octx.strokeRect(.5, .5, OW - 1, OH - 1); octx.setLineDash([]);
+  octx.fillStyle = 'rgba(255,255,255,.35)'; octx.font = '11px -apple-system, system-ui, sans-serif'; octx.textAlign = 'left'; octx.textBaseline = 'top';
+  octx.fillText('off the projector', 6, 5);
+  octx.translate(M, M);
   drawGuides(octx, view.w, view.h, 1, false);
   schedule();
 }
