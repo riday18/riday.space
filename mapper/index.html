@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Wall Mapper</title>
+<style>
+:root{--bg:#0d0f14;--panel:#14161c;--line:#262a35;--text:#e8eaf0;--mute:#8d93a3;--accent:#7c9cff;--warn:#ff8a7a;--ok:#5fd68a}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+body{display:flex}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#stageWrap{flex:1;min-width:0;position:relative;display:flex;flex-direction:column}
+#stageBar{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);font-size:12px;color:var(--mute)}
+#stageBar b{color:var(--text);font-size:13.5px}
+#stageArea{flex:1;position:relative;min-height:0}
+#gl,#ov{position:absolute;display:block}
+#gl{background:#000;outline:1px solid #3a4050;box-shadow:0 0 0 6px rgba(124,156,255,.06)}
+#ov{touch-action:none}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:99px;background:#1b1e26;border:1px solid var(--line)}
+.pill i{width:7px;height:7px;border-radius:50%;background:var(--mute)}
+.pill.on i{background:var(--ok)}
+</style>
+<div id="stageWrap">
+  <div id="stageBar">
+    <b>Wall Mapper</b>
+    <span class="pill" id="outPill"><i></i><span id="outStatus">Projector window not open</span></span>
+    <span style="flex:1"></span>
+    <span id="hoverInfo"></span>
+  </div>
+  <div id="stageArea">
+    <canvas id="gl"></canvas>
+    <canvas id="ov"></canvas>
+  </div>
+</div>
+
+<style>
+#panel{width:340px;flex:none;display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--line);min-height:0}
+.pbody{overflow:auto;padding:2px 14px 12px;flex:1}
+.pbody section{padding:12px 0;border-bottom:1px solid var(--line)}
+.pbody section:last-child{border:0}
+h3{display:flex;align-items:center;gap:6px;margin:0 0 8px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);font-weight:600}
+.sp{flex:1}
+button,.btn{appearance:none;background:#252935;color:var(--text);border:1px solid #343a48;border-radius:7px;padding:5px 9px;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:4px}
+button:hover,.btn:hover{background:#2f3442;border-color:#4a5164}
+button.primary{background:var(--accent);border-color:var(--accent);color:#0b0f1a;font-weight:600}
+button.big{width:100%;justify-content:center;padding:9px;font-size:13px}
+button.danger{color:var(--warn)}
+button.tiny{padding:2px 7px}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.list{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:3px}
+.list li{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:7px;background:#1b1e26;cursor:pointer;min-width:0}
+.list li.sel{outline:1.5px solid var(--accent);background:#20253a}
+.list li.empty{cursor:default;color:var(--mute);font-size:12px;background:transparent;padding:4px 0}
+.dot{width:10px;height:10px;border-radius:3px;flex:none}
+.nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meta{color:var(--mute);font-size:11px;white-space:nowrap;max-width:120px;overflow:hidden;text-overflow:ellipsis}
+.x{padding:1px 6px;background:transparent;border-color:transparent;color:var(--mute)}
+.field{display:grid;grid-template-columns:76px 1fr;align-items:center;gap:8px;margin:7px 0}
+.field label{color:var(--mute);font-size:12px}
+input[type=text],select{width:100%;min-width:0;background:#1b1e26;color:var(--text);border:1px solid #343a48;border-radius:7px;padding:5px 7px;font:inherit}
+.sl{display:grid;grid-template-columns:76px 1fr 38px;align-items:center;gap:8px;margin:4px 0}
+.sl span{color:var(--mute);font-size:12px}
+.sl output{text-align:right;font-variant-numeric:tabular-nums;color:var(--mute);font-size:12px}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.sub{color:var(--mute);font-size:11px;margin:10px 0 2px}
+.chk{display:flex;gap:8px;align-items:center;margin:5px 0;cursor:pointer}
+.help{color:var(--mute);font-size:11.5px}
+.help p{margin:0 0 6px}
+.help b{color:var(--text)}
+kbd{display:inline-block;min-width:17px;padding:0 4px;border:1px solid #3a4050;border-bottom-width:2px;border-radius:4px;font:10.5px ui-monospace,Menlo,monospace;color:var(--text);text-align:center}
+#camPick{background:#1b1e26;border-radius:8px;padding:6px}
+</style>
+<div id="panel">
+  <div class="pbody">
+    <section>
+      <h3>Projector</h3>
+      <button id="btnOut" class="primary big">Open projector window</button>
+      <p class="help" style="margin:8px 0 0">Drag the new window onto the projector, click it once, then press <kbd>F</kbd> or double-click it for fullscreen. It shows only the projection, never these controls.</p>
+    </section>
+
+    <section>
+      <h3>Sources</h3>
+      <div class="row">
+        <button id="addCap" title="Any app window or screen">+ App window</button>
+        <button id="addCam" title="Webcam or OBS Virtual Camera">+ Camera / OBS</button>
+        <label class="btn" title="Or drop files anywhere">+ Image / video<input id="addFile" type="file" accept="image/*,video/*" multiple hidden></label>
+      </div>
+      <div id="camPick" class="row" hidden>
+        <select id="camSel"></select>
+        <button id="camGo" class="primary">Add</button><button id="camCancel">Cancel</button>
+      </div>
+      <ul id="srcList" class="list"></ul>
+    </section>
+
+    <section>
+      <h3>Surfaces<span class="sp"></span><button class="tiny" id="addSurf" title="New surface (N)">+ Surface</button></h3>
+      <ul id="surfList" class="list"></ul>
+      <div id="editor" hidden>
+        <div class="field"><label for="eName">Name</label><input id="eName" type="text"></div>
+        <div class="field"><label for="eSrc">Shows</label><select id="eSrc"></select></div>
+        <div class="sub">Crop: show only part of the source on this wall</div>
+        <div id="sliders"></div>
+        <div class="row" style="margin-top:8px">
+          <button id="eReset">Reset shape</button>
+          <button id="eDup">Duplicate</button>
+          <button id="eUp" title="Draw on top">Front</button>
+          <button id="eDown" title="Draw underneath">Back</button>
+          <button id="eDel" class="danger">Delete</button>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h3>On the wall</h3>
+      <label class="chk"><input type="checkbox" id="optGuides"> Outlines, corners and cursor on the wall <kbd>H</kbd></label>
+      <label class="chk"><input type="checkbox" id="optGrid"> Calibration grid on every surface <kbd>G</kbd></label>
+      <p class="help" style="margin:6px 0 0">Keep outlines on while you line things up, then press <kbd>H</kbd> so the wall shows only your content.</p>
+    </section>
+
+    <section>
+      <h3>Layout</h3>
+      <div class="row">
+        <button id="btnExport">Export</button>
+        <label class="btn">Import<input id="impFile" type="file" accept=".json,application/json" hidden></label>
+        <button id="btnUndo">Undo</button>
+        <button id="btnReset" class="danger">Reset all</button>
+      </div>
+    </section>
+
+    <section class="help">
+      <p><b>Editing:</b> drag corners in the preview on the left. The ring on the wall follows your cursor. Hold <kbd>⇧</kbd> while dragging for fine control. Drag inside a surface to move it.</p>
+      <p><b>Keys:</b> <kbd>N</kbd> new surface · <kbd>1</kbd>–<kbd>9</kbd> select · <kbd>Tab</kbd> next corner · arrows nudge 1px on the projector (<kbd>⇧</kbd> ×10, <kbd>⌥</kbd> whole surface) · <kbd>⌫</kbd> delete · <kbd>⌘Z</kbd> undo.</p>
+      <p><b>OBS:</b> click Start Virtual Camera in OBS, then <i>+ Camera / OBS</i>. Point several surfaces at it and crop each to a different part of the scene.</p>
+      <p>Don't capture the projector window itself, or you'll get an infinite mirror.</p>
+    </section>
+  </div>
+</div>
+
+<style>
+#toast{position:fixed;left:calc(50% - 170px);bottom:24px;transform:translateX(-50%);background:rgba(20,22,28,.97);border:1px solid var(--line);padding:9px 14px;border-radius:9px;z-index:20;opacity:0;transition:opacity .2s;pointer-events:none;max-width:60vw;text-align:center}
+#toast.on{opacity:1}
+#err{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:40px;z-index:30;background:#000;font-size:15px}
+</style>
+<div id="toast"></div>
+<div id="err" hidden>This browser can't run WebGL 2. Open this file in Chrome.</div>
+
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const TINTS = [[0.49,0.61,1],[1,0.55,0.45],[0.45,0.9,0.6],[1,0.82,0.35],[0.8,0.55,1],[0.35,0.85,0.95],[1,0.5,0.8],[0.75,0.85,0.4]];
+const KEY = 'wallmapper.v2';
+const canvas = $('#gl'), ov = $('#ov'), octx = ov.getContext('2d'), area = $('#stageArea');
+const gl = canvas.getContext('webgl2', {alpha:false, antialias:false, premultipliedAlpha:false});
+if (!gl) { $('#err').hidden = false; return; }
+
+let toastT = 0;
+function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2800); }
+
+/* ---------- state ---------- */
+function uid(){ return Math.random().toString(36).slice(2,9); }
+function mk(name, pts, ti){ return {id:uid(), name, pts, src:'grid', srcName:'', crop:[0,0,0,0], feather:0, bright:100, opacity:100, tint:ti % TINTS.length}; }
+function defaults(){ return { surfaces:[
+  mk('Left wall',  [[.05,.16],[.32,.21],[.32,.79],[.05,.84]], 0),
+  mk('Back wall',  [[.35,.21],[.65,.21],[.65,.79],[.35,.79]], 1),
+  mk('Right wall', [[.68,.21],[.95,.16],[.95,.84],[.68,.79]], 2)
+], grid:false, guides:true, outW:1280, outH:720 }; }
+function normalize(s){
+  const d = defaults();
+  const surfaces = (s.surfaces || []).filter(x => x && Array.isArray(x.pts) && x.pts.length === 4).map((x,i) => Object.assign(mk('Surface '+(i+1), x.pts, i), x));
+  return Object.assign(d, s, {surfaces});
+}
+function load(){
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) || localStorage.getItem('wallmapper.v1'));
+    if (s && Array.isArray(s.surfaces)) { if (s.guides === undefined && s.outlines !== undefined) s.guides = s.outlines; return normalize(s); }
+  } catch(e){}
+  return null;
+}
+let state = load() || defaults();
+let selId = state.surfaces[0] ? state.surfaces[0].id : null;
+let selCorner = 0, hover = null;
+const curSurf = () => state.surfaces.find(s => s.id === selId) || null;
+
+let saveT = 0;
+function save(){ clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch(e){} }, 250); }
+function changed(){ save(); renderLists(); renderEditor(); syncView(); }
+const undoStack = [];
+function pushUndo(){ undoStack.push(JSON.stringify(state)); if (undoStack.length > 80) undoStack.shift(); }
+function doUndo(){
+  const s = undoStack.pop(); if (!s) return toast('Nothing to undo');
+  const keep = {outW:state.outW, outH:state.outH};
+  state = Object.assign(JSON.parse(s), keep);
+  if (!curSurf()) selId = state.surfaces[0] ? state.surfaces[0].id : null;
+  changed();
+}
+
+/* ---------- projector window ---------- */
+let out = null, outCanvas = null, outCtx = null;
+const OUT_HTML = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Wall Mapper · Projector</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{display:block;width:100vw;height:100vh}
+#hint{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);font:16px -apple-system,system-ui,sans-serif;color:#cfd3dd;background:rgba(15,17,22,.92);border:1px solid #2b2f3a;padding:16px 20px;border-radius:12px;text-align:center;line-height:1.5;pointer-events:none}
+:root:fullscreen body{cursor:none}:root:fullscreen #hint{display:none}</style></head>
+<body><canvas id="c"></canvas><div id="hint">Drag this window onto the projector.<br>Then click it once and press <b>F</b>, or double-click, for fullscreen.</div></body></html>`;
+function openOut(){
+  if (out && !out.closed) { out.focus(); toast('The projector window is already open'); return; }
+  const w = window.open('', 'wallmapper-output', 'popup,width=960,height=540');
+  if (!w) return toast('Chrome blocked the window. Allow pop-ups for this file and try again.');
+  try { w.document.open(); w.document.write(OUT_HTML); w.document.close(); }
+  catch(e) { w.close(); return toast('Could not set up the projector window: ' + e.message); }
+  out = w; outCanvas = w.document.getElementById('c'); outCtx = outCanvas.getContext('2d');
+  const full = () => { const d = w.document; if (!d.fullscreenElement) d.documentElement.requestFullscreen().catch(() => {}); else d.exitFullscreen(); };
+  w.addEventListener('dblclick', full);
+  w.addEventListener('keydown', e => { if (e.key.toLowerCase() === 'f' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); full(); } else onKey(e); });
+  w.addEventListener('mousemove', () => {});
+  syncOut(); schedule(true);
+}
+$('#btnOut').addEventListener('click', openOut);
+function outOpen(){ return !!(out && !out.closed); }
+let lastStatus = '';
+function syncOut(){
+  const open = outOpen();
+  let txt = 'Projector window not open';
+  if (open) {
+    const fs = !!out.document.fullscreenElement;
+    txt = `Projector: ${out.innerWidth}×${out.innerHeight}${fs ? ' · fullscreen' : ' · not fullscreen yet'}`;
+  }
+  if (txt !== lastStatus) {
+    lastStatus = txt; $('#outStatus').textContent = txt; $('#outPill').classList.toggle('on', open);
+    $('#btnOut').textContent = open ? 'Bring projector window forward' : 'Open projector window';
+  }
+  if (!open && out) { out = null; outCanvas = null; outCtx = null; }
+}
+
+/* ---------- sources ---------- */
+const sources = new Map();
+sources.set('grid',  {id:'grid',  name:'Test grid',   kind:'grid'});
+sources.set('black', {id:'black', name:'Black (off)', kind:'black'});
+function newTex(){
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0,0,0,255]));
+  return t;
+}
+function addSource(src){
+  src.id = uid(); src.tex = newTex(); sources.set(src.id, src);
+  let linked = 0;
+  state.surfaces.forEach(s => { if (!sources.has(s.src) && s.srcName && s.srcName === src.name) { s.src = src.id; linked++; } });
+  const sel = curSurf();
+  if (linked) toast(`Re-linked “${src.name}” to ${linked} surface${linked > 1 ? 's' : ''}`);
+  else if (sel && (sel.src === 'grid' || !sources.has(sel.src))) { pushUndo(); sel.src = src.id; sel.srcName = src.name; toast(`“${src.name}” is now on ${sel.name}`); }
+  else toast(`Added “${src.name}”. Pick it under Shows for any surface.`);
+  changed();
+}
+function removeSource(id){
+  const s = sources.get(id); if (!s || s.kind === 'grid' || s.kind === 'black') return;
+  if (s.stream) s.stream.getTracks().forEach(t => t.stop());
+  if (s.el && s.el.pause) s.el.pause();
+  if (s.url) URL.revokeObjectURL(s.url);
+  gl.deleteTexture(s.tex); sources.delete(id); changed();
+}
+function mkVideo(){ const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.autoplay = true; v.addEventListener('loadedmetadata', () => renderLists()); return v; }
+function addFileSource(f){
+  const url = URL.createObjectURL(f);
+  if (f.type.startsWith('video/')) { const v = mkVideo(); v.loop = true; v.src = url; v.play().catch(() => {}); addSource({name:f.name, kind:'video', el:v, url}); }
+  else if (f.type.startsWith('image/')) { const img = new Image(); const src = {name:f.name, kind:'image', el:img, url, dirty:false}; img.onload = () => { src.dirty = true; renderLists(); }; img.src = url; addSource(src); }
+  else toast(`Can't use ${f.name}: not an image or video`);
+}
+let capN = 0;
+function addStream(st, kind, fallback){
+  const tr = st.getVideoTracks()[0];
+  const v = mkVideo(); v.srcObject = st; v.play().catch(() => {});
+  let name = (tr && tr.label) || '';
+  if (!name || /^(screen|window|web-contents-media-stream|tab):/i.test(name)) name = `${fallback} ${++capN}`;
+  const src = {name, kind, el:v, stream:st};
+  if (tr) tr.addEventListener('ended', () => { src.ended = true; renderLists(); toast(`“${name}” stopped sharing`); });
+  addSource(src);
+}
+$('#addFile').addEventListener('change', e => { [...e.target.files].forEach(addFileSource); e.target.value = ''; });
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); [...(e.dataTransfer.files || [])].forEach(addFileSource); });
+$('#addCap').addEventListener('click', async () => {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) return toast('Window capture needs Chrome, opened from the downloaded file');
+  try { addStream(await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:30}}, audio:false, selfBrowserSurface:'exclude', surfaceSwitching:'include'}), 'stream', 'App'); }
+  catch(e) { toast(e.name === 'NotAllowedError' ? 'Capture cancelled. If it was blocked, allow Chrome under System Settings → Privacy → Screen Recording.' : 'Capture failed: ' + e.message); }
+});
+$('#addCam').addEventListener('click', async () => {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast('Cameras need Chrome, opened from the downloaded file');
+  try { const tmp = await navigator.mediaDevices.getUserMedia({video:true, audio:false}); tmp.getTracks().forEach(t => t.stop()); }
+  catch(e) { return toast('Camera blocked. Allow Chrome under System Settings → Privacy → Camera.'); }
+  const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+  if (!devs.length) return toast('No cameras found. In OBS, click Start Virtual Camera first.');
+  const sel = $('#camSel'); sel.innerHTML = '';
+  devs.forEach((d,i) => { const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || ('Camera ' + (i+1)); sel.appendChild(o); });
+  const obs = devs.find(d => /obs/i.test(d.label)); if (obs) sel.value = obs.deviceId;
+  $('#camPick').hidden = false;
+});
+$('#camCancel').addEventListener('click', () => { $('#camPick').hidden = true; });
+$('#camGo').addEventListener('click', async () => {
+  const id = $('#camSel').value; $('#camPick').hidden = true;
+  try { addStream(await navigator.mediaDevices.getUserMedia({video:{deviceId:{exact:id}, width:{ideal:1920}, height:{ideal:1080}, frameRate:{ideal:30}}, audio:false}), 'camera', 'Camera'); }
+  catch(e) { toast('Could not open that camera: ' + e.message); }
+});
+
+/* ---------- surfaces ---------- */
+function addSurface(){
+  pushUndo(); const n = state.surfaces.length;
+  const s = mk('Surface ' + (n+1), [[.35,.3],[.65,.3],[.65,.7],[.35,.7]], n);
+  state.surfaces.push(s); selId = s.id; selCorner = 0; changed();
+}
+function deleteSurface(id){
+  const i = state.surfaces.findIndex(s => s.id === id); if (i < 0) return;
+  pushUndo(); const name = state.surfaces[i].name; state.surfaces.splice(i,1);
+  const next = state.surfaces[Math.min(i, state.surfaces.length-1)];
+  selId = next ? next.id : null; changed(); toast(`Deleted ${name} (⌘Z to undo)`);
+}
+$('#addSurf').addEventListener('click', addSurface);
+
+/* ---------- lists ---------- */
+const rgb = (t, a=1) => `rgba(${Math.round(t[0]*255)},${Math.round(t[1]*255)},${Math.round(t[2]*255)},${a})`;
+function srcMeta(s){
+  if (s.ended) return 'stopped';
+  const e = s.el; if (!e) return '';
+  const w = e.videoWidth || e.naturalWidth, h = e.videoHeight || e.naturalHeight;
+  return w ? `${w}×${h}` : 'loading…';
+}
+function renderLists(){
+  const sl = $('#srcList'); sl.innerHTML = '';
+  for (const s of sources.values()) {
+    if (s.kind === 'grid' || s.kind === 'black') continue;
+    const li = document.createElement('li'); li.style.cursor = 'default';
+    li.innerHTML = `<span>${{video:'🎞', image:'🖼', stream:'🖥', camera:'📷'}[s.kind] || '•'}</span><span class="nm"></span><span class="meta"></span>`;
+    li.querySelector('.nm').textContent = s.name; li.querySelector('.nm').title = s.name;
+    li.querySelector('.meta').textContent = srcMeta(s);
+    if (s.kind === 'video') {
+      const m = document.createElement('button'); m.className = 'x'; m.title = 'Sound on/off';
+      m.textContent = s.el.muted ? '🔇' : '🔊'; m.onclick = () => { s.el.muted = !s.el.muted; renderLists(); }; li.appendChild(m);
+    }
+    const x = document.createElement('button'); x.className = 'x'; x.textContent = '✕'; x.title = 'Remove source'; x.onclick = () => removeSource(s.id); li.appendChild(x);
+    sl.appendChild(li);
+  }
+  if (!sl.children.length) sl.innerHTML = '<li class="empty">No sources yet. Every surface shows the test grid.</li>';
+  const ul = $('#surfList'); ul.innerHTML = '';
+  state.surfaces.forEach((s, i) => {
+    const li = document.createElement('li'); if (s.id === selId) li.className = 'sel';
+    const src = sources.get(s.src);
+    li.innerHTML = `<span class="dot"></span><span class="nm"></span><span class="meta"></span>`;
+    li.querySelector('.dot').style.background = rgb(TINTS[s.tint]);
+    li.querySelector('.nm').textContent = (i < 9 ? (i+1) + '. ' : '') + s.name;
+    li.querySelector('.meta').textContent = src ? src.name : (s.srcName ? 'missing: ' + s.srcName : 'Test grid');
+    li.onclick = () => { selId = s.id; renderLists(); renderEditor(); };
+    ul.appendChild(li);
+  });
+  if (!state.surfaces.length) ul.innerHTML = '<li class="empty">No surfaces. Click + Surface.</li>';
+}
+
+/* ---------- editor ---------- */
+const SL = [['c0','Left',0,95],['c1','Top',0,95],['c2','Right',0,95],['c3','Bottom',0,95],['feather','Soft edge',0,30],['bright','Brightness',0,200],['opacity','Opacity',0,100]];
+const slWrap = $('#sliders');
+SL.forEach(([k, label, min, max], idx) => {
+  if (idx === 4) { const d = document.createElement('div'); d.className = 'sub'; d.textContent = 'Look'; slWrap.appendChild(d); }
+  const row = document.createElement('div'); row.className = 'sl';
+  row.innerHTML = `<span>${label}</span><input type="range" min="${min}" max="${max}" step="1" id="e_${k}"><output id="o_${k}"></output>`;
+  slWrap.appendChild(row);
+  const inp = row.querySelector('input');
+  inp.addEventListener('pointerdown', pushUndo);
+  inp.addEventListener('input', () => {
+    const s = curSurf(); if (!s) return; const v = +inp.value;
+    if (k[0] === 'c') s.crop[+k[1]] = v; else s[k] = v;
+    row.querySelector('output').textContent = v + '%'; save();
+  });
+});
+function renderEditor(){
+  const s = curSurf(); $('#editor').hidden = !s; if (!s) return;
+  if (document.activeElement !== $('#eName')) $('#eName').value = s.name;
+  const sel = $('#eSrc'); sel.innerHTML = '';
+  for (const src of sources.values()) { const o = document.createElement('option'); o.value = src.id; o.textContent = src.name; sel.appendChild(o); }
+  if (!sources.has(s.src)) { const o = document.createElement('option'); o.value = s.src; o.textContent = `Missing: ${s.srcName || 'source'} (re-add it)`; sel.appendChild(o); }
+  sel.value = s.src;
+  SL.forEach(([k]) => { const v = k[0] === 'c' ? s.crop[+k[1]] : s[k]; $('#e_'+k).value = v; $('#o_'+k).textContent = v + '%'; });
+}
+$('#eName').addEventListener('focus', pushUndo);
+$('#eName').addEventListener('input', e => { const s = curSurf(); if (!s) return; s.name = e.target.value || 'Surface'; save(); renderLists(); });
+$('#eSrc').addEventListener('change', e => {
+  const s = curSurf(); if (!s) return; pushUndo();
+  s.src = e.target.value; const src = sources.get(s.src);
+  s.srcName = src && src.kind !== 'grid' && src.kind !== 'black' ? src.name : ''; changed();
+});
+$('#eReset').addEventListener('click', () => { const s = curSurf(); if (!s) return; pushUndo(); s.pts = [[.35,.3],[.65,.3],[.65,.7],[.35,.7]]; changed(); });
+$('#eDup').addEventListener('click', () => {
+  const s = curSurf(); if (!s) return; pushUndo();
+  const c = JSON.parse(JSON.stringify(s)); c.id = uid(); c.name = s.name + ' copy'; c.tint = state.surfaces.length % TINTS.length;
+  c.pts = c.pts.map(p => [p[0]+.03, p[1]+.03]); state.surfaces.push(c); selId = c.id; changed();
+});
+function reorder(d){
+  const i = state.surfaces.findIndex(s => s.id === selId), j = i + d;
+  if (i < 0 || j < 0 || j >= state.surfaces.length) return;
+  pushUndo(); const a = state.surfaces; [a[i], a[j]] = [a[j], a[i]]; changed();
+}
+$('#eUp').addEventListener('click', () => reorder(1));
+$('#eDown').addEventListener('click', () => reorder(-1));
+$('#eDel').addEventListener('click', () => { if (selId) deleteSurface(selId); });
+
+/* ---------- view + layout ---------- */
+function syncView(){ $('#optGrid').checked = !!state.grid; $('#optGuides').checked = !!state.guides; }
+$('#optGrid').addEventListener('change', e => { state.grid = e.target.checked; save(); });
+$('#optGuides').addEventListener('change', e => { state.guides = e.target.checked; save(); });
+$('#btnUndo').addEventListener('click', doUndo);
+$('#btnExport').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(state, null, 2)], {type:'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'wall-mapper-layout.json';
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); toast('Layout exported');
+});
+$('#impFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { const s = normalize(JSON.parse(await f.text())); pushUndo(); state = s; selId = state.surfaces[0] ? state.surfaces[0].id : null; changed(); toast('Layout imported. Re-add your sources to fill it.'); }
+  catch(err) { toast('That file is not a Wall Mapper layout'); }
+});
+let resetArm = 0;
+$('#btnReset').addEventListener('click', e => {
+  const b = e.currentTarget;
+  if (Date.now() - resetArm < 3000) { pushUndo(); const k = {outW:state.outW, outH:state.outH}; state = Object.assign(defaults(), k); selId = state.surfaces[0].id; changed(); b.textContent = 'Reset all'; resetArm = 0; toast('Reset to 3 walls (⌘Z to undo)'); }
+  else { resetArm = Date.now(); b.textContent = 'Click again'; setTimeout(() => { b.textContent = 'Reset all'; }, 3000); }
+});
+
+/* ---------- geometry ---------- */
+function sq2quad(p){
+  const [x0,y0] = p[0], [x1,y1] = p[1], [x2,y2] = p[2], [x3,y3] = p[3];
+  const dx1 = x1-x2, dx2 = x3-x2, dx3 = x0-x1+x2-x3, dy1 = y1-y2, dy2 = y3-y2, dy3 = y0-y1+y2-y3;
+  let a,b,c,d,e,f,g,h;
+  if (Math.abs(dx3) < 1e-12 && Math.abs(dy3) < 1e-12) { a=x1-x0; b=x3-x0; c=x0; d=y1-y0; e=y3-y0; f=y0; g=0; h=0; }
+  else {
+    const det = dx1*dy2 - dx2*dy1; if (Math.abs(det) < 1e-12) return null;
+    g = (dx3*dy2 - dx2*dy3) / det; h = (dx1*dy3 - dx3*dy1) / det;
+    a = x1-x0+g*x1; b = x3-x0+h*x3; c = x0; d = y1-y0+g*y1; e = y3-y0+h*y3; f = y0;
+  }
+  return [a,b,c, d,e,f, g,h,1];
+}
+function inv3(m){
+  if (!m) return null;
+  const [a,b,c,d,e,f,g,h,i] = m;
+  const A = e*i-f*h, B = -(d*i-f*g), C = d*h-e*g, det = a*A + b*B + c*C;
+  if (Math.abs(det) < 1e-14) return null;
+  return [A/det, -(b*i-c*h)/det, (b*f-c*e)/det, B/det, (a*i-c*g)/det, -(a*f-c*d)/det, C/det, -(a*h-b*g)/det, (a*e-b*d)/det];
+}
+function toUV(Hi, x, y){ const X = Hi[0]*x+Hi[1]*y+Hi[2], Y = Hi[3]*x+Hi[4]*y+Hi[5], Z = Hi[6]*x+Hi[7]*y+Hi[8]; return Math.abs(Z) < 1e-12 ? null : [X/Z, Y/Z]; }
+function inside(s, u, v){ const Hi = inv3(sq2quad(s.pts)); if (!Hi) return false; const q = toUV(Hi, u, v); return !!q && q[0] >= 0 && q[0] <= 1 && q[1] >= 0 && q[1] <= 1; }
+const centroid = pts => [(pts[0][0]+pts[1][0]+pts[2][0]+pts[3][0])/4, (pts[0][1]+pts[1][1]+pts[2][1]+pts[3][1])/4];
+
+/* ---------- preview sizing ---------- */
+let view = {x:0, y:0, w:1, h:1}, cdpr = 1;
+function layout(){
+  const r = area.getBoundingClientRect(), pad = 24;
+  const aw = Math.max(50, r.width - pad*2), ah = Math.max(50, r.height - pad*2), asp = state.outW / state.outH;
+  let w = aw, h = aw / asp; if (h > ah) { h = ah; w = ah * asp; }
+  view = {x: Math.round((r.width - w) / 2), y: Math.round((r.height - h) / 2), w: Math.round(w), h: Math.round(h)};
+  for (const c of [canvas, ov]) { c.style.left = view.x + 'px'; c.style.top = view.y + 'px'; c.style.width = view.w + 'px'; c.style.height = view.h + 'px'; }
+  cdpr = Math.min(devicePixelRatio || 1, 2);
+  const ow = Math.round(view.w * cdpr), oh = Math.round(view.h * cdpr);
+  if (ov.width !== ow || ov.height !== oh) { ov.width = ow; ov.height = oh; }
+}
+function glSize(){
+  // render at projector resolution when it is open, otherwise at preview size
+  let w, h;
+  if (outOpen()) { const d = Math.min(out.devicePixelRatio || 1, 2); w = Math.round(out.innerWidth * d); h = Math.round(out.innerHeight * d); }
+  else { w = Math.round(view.w * cdpr); h = Math.round(view.h * cdpr); }
+  w = Math.max(16, w); h = Math.max(16, h);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+}
+
+/* ---------- pointer editing in the preview ---------- */
+let drag = null;
+const HIT = 14;
+function local(e){ const r = ov.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+ov.addEventListener('pointerdown', e => {
+  const [x, y] = local(e), W = view.w, H = view.h, sel = curSurf();
+  const order = (sel ? [sel] : []).concat([...state.surfaces].reverse().filter(s => s !== sel));
+  for (const s of order) for (let i = 0; i < 4; i++) if (Math.hypot(s.pts[i][0]*W - x, s.pts[i][1]*H - y) <= HIT) return startDrag(s, i, e);
+  for (const s of [...state.surfaces].reverse()) if (inside(s, x/W, y/H)) return startDrag(s, -1, e);
+});
+function startDrag(s, i, e){
+  pushUndo(); selId = s.id; if (i >= 0) selCorner = i;
+  drag = {s, i, x:e.clientX, y:e.clientY, orig:s.pts.map(p => p.slice())};
+  ov.setPointerCapture(e.pointerId); renderLists(); renderEditor();
+}
+ov.addEventListener('pointermove', e => {
+  const [x, y] = local(e), W = view.w, H = view.h;
+  hover = [x/W, y/H];
+  $('#hoverInfo').textContent = `x ${Math.round(hover[0]*state.outW)} · y ${Math.round(hover[1]*state.outH)} px on projector`;
+  if (!drag) {
+    let cur = 'crosshair';
+    outer: for (const s of state.surfaces) for (const p of s.pts) if (Math.hypot(p[0]*W-x, p[1]*H-y) <= HIT) { cur = 'grab'; break outer; }
+    if (cur === 'crosshair' && state.surfaces.some(s => inside(s, x/W, y/H))) cur = 'move';
+    ov.style.cursor = cur; return;
+  }
+  const k = e.shiftKey ? 0.2 : 1;
+  const dx = (e.clientX - drag.x) / W * k, dy = (e.clientY - drag.y) / H * k;
+  if (drag.i >= 0) { drag.s.pts[drag.i] = [drag.orig[drag.i][0] + dx, drag.orig[drag.i][1] + dy]; hover = drag.s.pts[drag.i].slice(); }
+  else drag.s.pts = drag.orig.map(p => [p[0] + dx, p[1] + dy]);
+});
+ov.addEventListener('pointerleave', () => { if (!drag) { hover = null; $('#hoverInfo').textContent = ''; } });
+const endDrag = () => { if (drag) { drag = null; save(); } };
+ov.addEventListener('pointerup', endDrag);
+ov.addEventListener('pointercancel', endDrag);
+
+/* ---------- keyboard (also forwarded from the projector window) ---------- */
+let lastNudge = 0;
+function onKey(e){
+  const t = e.target, tag = t && t.tagName;
+  if ((tag === 'INPUT' && t.type === 'text') || tag === 'SELECT' || tag === 'TEXTAREA') { if (e.key === 'Escape') t.blur(); return; }
+  if (tag === 'INPUT' && t.type === 'range' && e.key.startsWith('Arrow')) return;
+  const k = e.key, s = curSurf();
+  if ((e.metaKey || e.ctrlKey) && k.toLowerCase() === 'z') { e.preventDefault(); return doUndo(); }
+  if (e.metaKey || e.ctrlKey) return;
+  const lk = k.toLowerCase();
+  if (lk === 'h') { state.guides = !state.guides; syncView(); save(); toast(state.guides ? 'Outlines on the wall: on' : 'Outlines on the wall: off (clean output)'); }
+  else if (lk === 'g') { state.grid = !state.grid; syncView(); save(); toast(state.grid ? 'Calibration grid on' : 'Calibration grid off'); }
+  else if (lk === 'f' && !outOpen()) toast('Open the projector window first, then press F inside it');
+  else if (lk === 'f') toast('Click the projector window, then press F there');
+  else if (lk === 'n') addSurface();
+  else if (k === 'Tab' && s) { e.preventDefault(); selCorner = (selCorner + (e.shiftKey ? 3 : 1)) % 4; }
+  else if (k.startsWith('Arrow') && s) {
+    e.preventDefault();
+    const now = Date.now(); if (now - lastNudge > 700) pushUndo(); lastNudge = now;
+    const n = e.shiftKey ? 10 : 1, W = state.outW, H = state.outH;
+    const d = {ArrowLeft:[-n/W,0], ArrowRight:[n/W,0], ArrowUp:[0,-n/H], ArrowDown:[0,n/H]}[k];
+    if (e.altKey) s.pts = s.pts.map(p => [p[0]+d[0], p[1]+d[1]]);
+    else s.pts[selCorner] = [s.pts[selCorner][0]+d[0], s.pts[selCorner][1]+d[1]];
+    save();
+  }
+  else if ((k === 'Delete' || k === 'Backspace') && s) { e.preventDefault(); deleteSurface(s.id); }
+  else if (/^[1-9]$/.test(k)) { const x = state.surfaces[+k - 1]; if (x) { selId = x.id; renderLists(); renderEditor(); } }
+}
+addEventListener('keydown', onKey);
+
+/* ---------- GL ---------- */
+const VS = `#version 300 es
+in vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }`;
+const FS = `#version 300 es
+precision highp float;
+uniform mat3 uH; uniform vec2 uRes; uniform sampler2D uTex; uniform vec4 uCrop; uniform int uMode;
+uniform float uFeather, uBright, uOpacity, uGridOver; uniform vec3 uTint;
+out vec4 o;
+float lines(vec2 uv, float n, float w){
+  vec2 g = uv * n; vec2 f = abs(fract(g - 0.5) - 0.5) / max(fwidth(g), vec2(1e-5));
+  return 1.0 - clamp(min(f.x, f.y) - w * 0.5, 0.0, 1.0);
+}
+vec3 grid(vec2 uv){
+  vec2 cell = floor(uv * 8.0); float chk = mod(cell.x + cell.y, 2.0);
+  vec3 c = uTint * (0.22 + 0.14 * chk);
+  c = mix(c, vec3(0.85), lines(uv, 8.0, 1.2) * 0.7);
+  c = mix(c, vec3(1.0), lines(uv, 2.0, 2.5));
+  float d = length(uv - 0.5), fw = max(fwidth(d), 1e-5);
+  c = mix(c, vec3(1.0), 1.0 - clamp(abs(d - 0.3) / fw - 1.0, 0.0, 1.0));
+  float a1 = uv.x - uv.y, a2 = uv.x + uv.y - 1.0;
+  float dd = min(abs(a1) / max(fwidth(a1), 1e-5), abs(a2) / max(fwidth(a2), 1e-5));
+  c = mix(c, uTint, (1.0 - clamp(dd - 0.5, 0.0, 1.0)) * 0.8);
+  if (uv.y > 0.04 && uv.y < 0.14 && abs(uv.x - 0.5) < (uv.y - 0.04) * 0.7) c = vec3(1.0);
+  float e = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
+  vec2 fu = fwidth(uv); float ep = e / max(max(fu.x, fu.y), 1e-5);
+  c = mix(c, min(uTint * 1.25 + 0.1, vec3(1.0)), 1.0 - clamp(ep - 4.0, 0.0, 1.0));
+  return c;
+}
+void main(){
+  vec2 s = vec2(gl_FragCoord.x / uRes.x, 1.0 - gl_FragCoord.y / uRes.y);
+  vec3 q = uH * vec3(s, 1.0);
+  if (abs(q.z) < 1e-9) discard;
+  vec2 uv = q.xy / q.z;
+  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) discard;
+  vec3 c;
+  if (uMode == 0) c = texture(uTex, uCrop.xy + uv * uCrop.zw).rgb;
+  else if (uMode == 1) c = grid(uv);
+  else c = vec3(0.0);
+  if (uGridOver > 0.5 && uMode != 1) c = mix(c, vec3(1.0), max(lines(uv, 8.0, 1.0), lines(uv, 2.0, 2.0)) * 0.8);
+  float e = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
+  float a = uFeather > 0.0 ? smoothstep(0.0, uFeather, e) : 1.0;
+  o = vec4(c * uBright, a * uOpacity);
+}`;
+function sh(type, src){ const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+const prog = gl.createProgram();
+gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(prog); if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+const U = {}; ['uH','uRes','uTex','uCrop','uMode','uFeather','uBright','uOpacity','uGridOver','uTint'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
+const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+const pl = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(pl); gl.vertexAttribPointer(pl, 2, gl.FLOAT, false, 0, 0);
+function upload(tex, el){ gl.bindTexture(gl.TEXTURE_2D, tex); try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, el); return true; } catch(e) { return false; } }
+function cropRect(c){ const l = c[0]/100, t = c[1]/100, r = c[2]/100, b = c[3]/100; return [Math.min(l, .99), Math.min(t, .99), Math.max(.01, 1-l-r), Math.max(.01, 1-t-b)]; }
+
+/* ---------- overlay: drawn on the preview always, on the wall only when guides are on ---------- */
+function drawGuides(ctx, W, H, u, showCursor){
+  for (const s of state.surfaces) {
+    const sel = s.id === selId, col = rgb(TINTS[s.tint]);
+    const P = s.pts.map(p => [p[0]*W, p[1]*H]);
+    ctx.beginPath(); P.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath();
+    ctx.lineWidth = (sel ? 2.5 : 1.5) * u; ctx.strokeStyle = col; ctx.setLineDash(sel ? [] : [7*u, 5*u]); ctx.stroke(); ctx.setLineDash([]);
+    const c = centroid(P);
+    ctx.font = `600 ${13*u}px -apple-system, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const label = (state.surfaces.indexOf(s) + 1) + '. ' + s.name, tw = ctx.measureText(label).width + 18*u;
+    ctx.fillStyle = 'rgba(10,12,16,.82)'; ctx.beginPath(); ctx.roundRect(c[0]-tw/2, c[1]-13*u, tw, 26*u, 13*u); ctx.fill();
+    ctx.strokeStyle = col; ctx.lineWidth = u; ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.fillText(label, c[0], c[1] + .5*u);
+    if (sel) P.forEach((p, i) => {
+      ctx.beginPath(); ctx.arc(p[0], p[1], (i === selCorner ? 9 : 7) * u, 0, Math.PI*2);
+      ctx.fillStyle = i === selCorner ? col : '#fff'; ctx.fill();
+      ctx.lineWidth = 2*u; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.stroke();
+    });
+  }
+  if (showCursor && hover) {
+    const x = hover[0]*W, y = hover[1]*H, r = 16*u;
+    ctx.lineWidth = 2*u;
+    ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2); ctx.stroke();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5*u; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x - r*1.6, y); ctx.lineTo(x - r*.5, y); ctx.moveTo(x + r*.5, y); ctx.lineTo(x + r*1.6, y);
+    ctx.moveTo(x, y - r*1.6); ctx.lineTo(x, y - r*.5); ctx.moveTo(x, y + r*.5); ctx.lineTo(x, y + r*1.6); ctx.stroke();
+  }
+}
+
+/* ---------- frame loop: driven by the projector window when it's open, so the wall keeps running ---------- */
+let scheduled = false, scheduledAt = 0, lastFrame = 0, aspSave = 0;
+function schedule(force){
+  if (scheduled && !force) return;
+  scheduled = true; scheduledAt = performance.now();
+  const w = outOpen() ? out : window;
+  w.requestAnimationFrame(() => { scheduled = false; frame(); });
+}
+setInterval(() => { if (performance.now() - lastFrame > 300) schedule(true); }, 250);
+
+function frame(){
+  if (performance.now() - lastFrame < 4) { schedule(); return; }
+  lastFrame = performance.now();
+  syncOut();
+  if (outOpen() && out.innerWidth > 50 && out.innerHeight > 50 && (out.innerWidth !== state.outW || out.innerHeight !== state.outH)) {
+    state.outW = out.innerWidth; state.outH = out.innerHeight;
+    clearTimeout(aspSave); aspSave = setTimeout(save, 600);
+  }
+  layout(); glSize();
+  for (const s of sources.values()) {
+    if (!s.tex || !s.el) continue;
+    if (s.kind === 'image') { if (s.dirty && upload(s.tex, s.el)) { s.dirty = false; s.ready = true; } }
+    else if (s.el.readyState >= 2 && s.el.videoWidth) { if (upload(s.tex, s.el)) s.ready = true; }
+  }
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.useProgram(prog); gl.bindVertexArray(vao);
+  gl.uniform2f(U.uRes, canvas.width, canvas.height);
+  gl.uniform1f(U.uGridOver, state.grid ? 1 : 0);
+  gl.activeTexture(gl.TEXTURE0); gl.uniform1i(U.uTex, 0);
+  for (const s of state.surfaces) {
+    const Hi = inv3(sq2quad(s.pts)); if (!Hi) continue;
+    gl.uniformMatrix3fv(U.uH, false, [Hi[0],Hi[3],Hi[6], Hi[1],Hi[4],Hi[7], Hi[2],Hi[5],Hi[8]]);
+    const src = sources.get(s.src);
+    let mode = 1;
+    if (src && src.kind === 'black') mode = 2;
+    else if (src && src.kind !== 'grid' && src.ready) { mode = 0; gl.bindTexture(gl.TEXTURE_2D, src.tex); }
+    gl.uniform1i(U.uMode, mode);
+    gl.uniform4fv(U.uCrop, cropRect(s.crop));
+    gl.uniform3fv(U.uTint, TINTS[s.tint]);
+    gl.uniform1f(U.uFeather, s.feather / 100);
+    gl.uniform1f(U.uBright, s.bright / 100);
+    gl.uniform1f(U.uOpacity, s.opacity / 100);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  // copy to the projector window in the same frame, then add guides there if wanted
+  if (outOpen() && outCtx) {
+    try {
+      if (outCanvas.width !== canvas.width || outCanvas.height !== canvas.height) { outCanvas.width = canvas.width; outCanvas.height = canvas.height; }
+      outCtx.setTransform(1, 0, 0, 1, 0, 0);
+      outCtx.drawImage(canvas, 0, 0);
+      if (state.guides) drawGuides(outCtx, outCanvas.width, outCanvas.height, Math.max(1, outCanvas.height / 720), true);
+    } catch(e) {}
+  }
+  // preview overlay on the laptop
+  octx.setTransform(cdpr, 0, 0, cdpr, 0, 0); octx.clearRect(0, 0, view.w, view.h);
+  drawGuides(octx, view.w, view.h, 1, false);
+  schedule();
+}
+
+addEventListener('resize', layout);
+addEventListener('beforeunload', () => { if (outOpen()) out.close(); });
+renderLists(); renderEditor(); syncView(); layout();
+schedule(true);
+window.__wm = { get state(){ return state; }, sources, get out(){ return out; } };
+})();
+</script>
+</body>
+</html>
