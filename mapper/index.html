@@ -65,6 +65,7 @@ button.tiny{padding:2px 7px}
 .x{padding:1px 6px;background:transparent;border-color:transparent;color:var(--mute)}
 .field{display:grid;grid-template-columns:76px 1fr;align-items:center;gap:8px;margin:7px 0}
 .field label{color:var(--mute);font-size:12px}
+input[type=color]{width:100%;height:26px;padding:1px 3px;background:#1b1e26;border:1px solid #343a48;border-radius:7px}
 input[type=text],select{width:100%;min-width:0;background:#1b1e26;color:var(--text);border:1px solid #343a48;border-radius:7px;padding:5px 7px;font:inherit}
 .sl{display:grid;grid-template-columns:76px 1fr 38px;align-items:center;gap:8px;margin:4px 0}
 .sl span{color:var(--mute);font-size:12px}
@@ -135,6 +136,19 @@ kbd{display:inline-block;min-width:17px;padding:0 4px;border:1px solid #3a4050;b
     </section>
 
     <section>
+      <h3>Ball mode<span class="sp"></span><kbd>B</kbd></h3>
+      <label class="chk"><input type="checkbox" id="bOn"> Roll a ball across the surfaces with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></label>
+      <div id="ballOpts">
+        <div class="field"><label for="bDir">Keys push</label><select id="bDir"><option value="wall">Along each wall</option><option value="screen">Screen up / down / left / right</option></select></div>
+        <div class="field"><label for="bBg">Surfaces</label><select id="bBg"><option value="content">Show your content</option><option value="dim">Dimmed</option><option value="black">Black, ball only</option></select></div>
+        <div id="ballSliders"></div>
+        <div class="field"><label for="bCol">Colour</label><input type="color" id="bCol"></div>
+        <label class="chk"><input type="checkbox" id="bTrail"> Trail</label>
+        <p class="help" style="margin:6px 0 0">Click the projector window once so it gets the keys (this window works too). <kbd>R</kbd> puts the ball back. <b>Seam gap</b> lets it jump small gaps between surfaces; it bounces off the outer edge.</p>
+      </div>
+    </section>
+
+    <section>
       <h3>Layout</h3>
       <div class="row">
         <button id="btnExport">Export</button>
@@ -147,7 +161,7 @@ kbd{display:inline-block;min-width:17px;padding:0 4px;border:1px solid #3a4050;b
     <section class="help">
       <p><b>Editing:</b> drag corners in the preview on the left. The ring on the wall follows your cursor. Hold <kbd>⇧</kbd> while dragging for fine control. Drag inside a surface to move it.</p>
       <p><b>Odd shapes:</b> double-click any edge of the selected surface to add a point, drag the diamond points to trace the shape, <kbd>⌥</kbd>-click one to remove it. Use the round corners first to get the perspective right.</p>
-      <p><b>Keys:</b> <kbd>N</kbd> new surface · <kbd>1</kbd>–<kbd>9</kbd> select · <kbd>Tab</kbd> next corner · arrows nudge 1px on the projector (<kbd>⇧</kbd> ×10, <kbd>⌥</kbd> whole surface) · <kbd>⌫</kbd> delete · <kbd>⌘Z</kbd> undo.</p>
+      <p><b>Keys:</b> <kbd>B</kbd> ball mode, <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> roll it · <kbd>N</kbd> new surface · <kbd>1</kbd>–<kbd>9</kbd> select · <kbd>Tab</kbd> next corner · arrows nudge 1px on the projector (<kbd>⇧</kbd> ×10, <kbd>⌥</kbd> whole surface) · <kbd>⌫</kbd> delete · <kbd>⌘Z</kbd> undo.</p>
       <p><b>OBS:</b> click Start Virtual Camera in OBS, then <i>+ Camera / OBS</i>. Point several surfaces at it and crop each to a different part of the scene.</p>
       <p>Don't capture the projector window itself, or you'll get an infinite mirror.</p>
     </section>
@@ -178,7 +192,8 @@ function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add
 /* ---------- state ---------- */
 function uid(){ return Math.random().toString(36).slice(2,9); }
 function mk(name, pts, ti){ return {id:uid(), name, pts, src:'grid', srcName:'', crop:[0,0,0,0], feather:0, bright:100, opacity:100, tint:ti % TINTS.length, mask:null}; }
-function defaults(){ return { surfaces:[
+const BALL = {on:false, dir:'wall', bg:'content', size:2.5, speed:45, gap:16, bounce:55, color:'#ffffff', trail:true};
+function defaults(){ return { ball:Object.assign({}, BALL), surfaces:[
   mk('Left wall',  [[.05,.16],[.32,.21],[.32,.79],[.05,.84]], 0),
   mk('Back wall',  [[.35,.21],[.65,.21],[.65,.79],[.35,.79]], 1),
   mk('Right wall', [[.68,.21],[.95,.16],[.95,.84],[.68,.79]], 2)
@@ -186,7 +201,7 @@ function defaults(){ return { surfaces:[
 function normalize(s){
   const d = defaults();
   const surfaces = (s.surfaces || []).filter(x => x && Array.isArray(x.pts) && x.pts.length === 4).map((x,i) => Object.assign(mk('Surface '+(i+1), x.pts, i), x));
-  return Object.assign(d, s, {surfaces});
+  return Object.assign(d, s, {surfaces, ball:Object.assign({}, BALL, s.ball)});
 }
 function load(){
   try {
@@ -207,7 +222,7 @@ const undoStack = [];
 function pushUndo(){ undoStack.push(JSON.stringify(state)); if (undoStack.length > 80) undoStack.shift(); }
 function doUndo(){
   const s = undoStack.pop(); if (!s) return toast('Nothing to undo');
-  const keep = {outW:state.outW, outH:state.outH, margin:state.margin};
+  const keep = {outW:state.outW, outH:state.outH, margin:state.margin, ball:state.ball};
   state = Object.assign(JSON.parse(s), keep);
   if (!curSurf()) selId = state.surfaces[0] ? state.surfaces[0].id : null;
   changed();
@@ -230,6 +245,7 @@ function openOut(){
   const full = () => { const d = w.document; if (!d.fullscreenElement) d.documentElement.requestFullscreen().catch(() => {}); else d.exitFullscreen(); };
   w.addEventListener('dblclick', full);
   w.addEventListener('keydown', e => { if (e.key.toLowerCase() === 'f' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); full(); } else onKey(e); });
+  w.addEventListener('keyup', onKeyUp); w.addEventListener('blur', clearKeys);
   w.addEventListener('mousemove', () => {});
   syncOut(); schedule(true);
 }
@@ -457,7 +473,7 @@ $('#impFile').addEventListener('change', async e => {
 let resetArm = 0;
 $('#btnReset').addEventListener('click', e => {
   const b = e.currentTarget;
-  if (Date.now() - resetArm < 3000) { pushUndo(); const k = {outW:state.outW, outH:state.outH, margin:state.margin}; state = Object.assign(defaults(), k); selId = state.surfaces[0].id; changed(); b.textContent = 'Reset all'; resetArm = 0; toast('Reset to 3 walls (⌘Z to undo)'); }
+  if (Date.now() - resetArm < 3000) { pushUndo(); const k = {outW:state.outW, outH:state.outH, margin:state.margin, ball:state.ball}; state = Object.assign(defaults(), k); selId = state.surfaces[0].id; changed(); b.textContent = 'Reset all'; resetArm = 0; toast('Reset to 3 walls (⌘Z to undo)'); }
   else { resetArm = Date.now(); b.textContent = 'Click again'; setTimeout(() => { b.textContent = 'Reset all'; }, 3000); }
 });
 
@@ -631,6 +647,9 @@ function onKey(e){
   if ((e.metaKey || e.ctrlKey) && k.toLowerCase() === 'z') { e.preventDefault(); return doUndo(); }
   if (e.metaKey || e.ctrlKey) return;
   const lk = k.toLowerCase();
+  if (state.ball.on && 'wasd'.includes(lk) && lk.length === 1 && !e.altKey) { e.preventDefault(); ball.keys.add(lk); return; }
+  if (lk === 'b') { setBall(!state.ball.on); return; }
+  if (lk === 'r' && state.ball.on) { ball.p = null; ball.v = [0, 0]; ball.trail = []; return; }
   if (lk === 'h') { state.guides = !state.guides; syncView(); save(); toast(state.guides ? 'Outlines on the wall: on' : 'Outlines on the wall: off (clean output)'); }
   else if (lk === 'g') { state.grid = !state.grid; syncView(); save(); toast(state.grid ? 'Calibration grid on' : 'Calibration grid off'); }
   else if (lk === 'f' && !outOpen()) toast('Open the projector window first, then press F inside it');
@@ -662,6 +681,152 @@ function onKey(e){
   else if (/^[1-9]$/.test(k)) { const x = state.surfaces[+k - 1]; if (x) { selId = x.id; selMask = -1; renderLists(); renderEditor(); } }
 }
 addEventListener('keydown', onKey);
+function onKeyUp(e){ ball.keys.delete(e.key.toLowerCase()); }
+function clearKeys(){ ball.keys.clear(); }
+addEventListener('keyup', onKeyUp); addEventListener('blur', clearKeys);
+
+/* ---------- ball mode: a ball rolled with WASD across every surface ---------- */
+// The ball lives in projector pixels, so wherever two surfaces touch on the projector it rolls straight over the seam.
+// It may sit on any surface or in a gap of up to "seam gap" px between two of them; anything else is a wall it bounces off.
+const ball = {p:null, v:[0, 0], keys:new Set(), trail:[], geo:[], last:0, surf:null};
+const BSL = [['size','Size',1,8,.5,'%'],['speed','Speed',10,150,5,''],['bounce','Bounce',0,95,5,'%'],['gap','Seam gap',0,60,2,'px']];
+BSL.forEach(([k, label, min, max, step, unit]) => {
+  const row = document.createElement('div'); row.className = 'sl';
+  row.innerHTML = `<span>${label}</span><input type="range" min="${min}" max="${max}" step="${step}" id="b_${k}"><output id="ob_${k}"></output>`;
+  $('#ballSliders').appendChild(row);
+  row.querySelector('input').addEventListener('input', e => { state.ball[k] = +e.target.value; row.querySelector('output').textContent = state.ball[k] + unit; save(); });
+});
+function syncBall(){
+  const b = state.ball;
+  $('#bOn').checked = b.on; $('#ballOpts').hidden = !b.on;
+  $('#bDir').value = b.dir; $('#bBg').value = b.bg; $('#bCol').value = b.color; $('#bTrail').checked = b.trail;
+  BSL.forEach(([k,,,,, unit]) => { $('#b_'+k).value = b[k]; $('#ob_'+k).textContent = b[k] + unit; });
+}
+function setBall(on){
+  state.ball.on = on; ball.keys.clear(); ball.trail = []; ball.v = [0, 0];
+  if (on) ball.p = null;
+  syncBall(); save();
+  toast(on ? 'Ball mode on: roll it with W A S D (click the projector window first)' : 'Ball mode off');
+}
+$('#bOn').addEventListener('change', e => { setBall(e.target.checked); e.target.blur(); });
+$('#bDir').addEventListener('change', e => { state.ball.dir = e.target.value; save(); e.target.blur(); });
+$('#bBg').addEventListener('change', e => { state.ball.bg = e.target.value; save(); e.target.blur(); });
+$('#bCol').addEventListener('input', e => { state.ball.color = e.target.value; save(); });
+$('#bTrail').addEventListener('change', e => { state.ball.trail = e.target.checked; ball.trail = []; save(); e.target.blur(); });
+
+function polyDist(poly, x, y){ let d = Infinity; for (let i = 0; i < poly.length; i++) d = Math.min(d, segDist(x, y, poly[i], poly[(i+1) % poly.length])); return d; }
+function ballGeo(){
+  const PW = state.outW, PH = state.outH, g = [];
+  for (const s of state.surfaces) {
+    const Hm = sq2quad(s.pts), Hi = inv3(Hm); if (!Hi) continue;
+    const poly = shapeScr(s).map(p => [p[0]*PW, p[1]*PH]);
+    let area = 0; for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i+1) % poly.length]; area += a[0]*b[1] - b[0]*a[1]; }
+    g.push({s, Hm, Hi, poly, area: area / 2});
+  }
+  return g;
+}
+function surfAt(x, y){ for (let i = ball.geo.length - 1; i >= 0; i--) if (ptInPoly(ball.geo[i].poly, x, y)) return ball.geo[i]; return null; }
+// on a surface, or in a gap between two surfaces no wider than the seam gap (the outer edge stays a hard wall)
+function okAt(x, y){
+  const gap = state.ball.gap; let near = 0;
+  for (const g of ball.geo) {
+    if (ptInPoly(g.poly, x, y)) return true;
+    if (gap > 0 && polyDist(g.poly, x, y) <= gap && ++near >= 2) return true;
+  }
+  return false;
+}
+const RING = Array.from({length:16}, (_, i) => [Math.cos(i * Math.PI / 8), Math.sin(i * Math.PI / 8)]);
+function fits(x, y, R){ if (!okAt(x, y)) return false; for (const [c, s] of RING) if (!okAt(x + c*R, y + s*R)) return false; return true; }
+function spawnBall(R){
+  const order = [...ball.geo].sort((a, b) => Math.abs(b.area) - Math.abs(a.area));
+  for (const g of order) { const c = centroid(g.poly); if (fits(c[0], c[1], R)) { ball.p = c; return; } }
+  ball.p = order.length ? centroid(order[0].poly) : [state.outW / 2, state.outH / 2];
+}
+// unit directions, in projector pixels, of a surface's own horizontal (u) and vertical (v) lines at a point
+function wallAxes(g, x, y){
+  const PW = state.outW, PH = state.outH, q = toUV(g.Hi, x / PW, y / PH); if (!q) return null;
+  const u = Math.min(1, Math.max(0, q[0])), v = Math.min(1, Math.max(0, q[1])), e = 0.01;
+  const a = uvToScr(g.Hm, u, v), b = uvToScr(g.Hm, u + e, v), c = uvToScr(g.Hm, u, v + e);
+  const n = (dx, dy) => { const l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l]; };
+  return [n((b[0]-a[0])*PW, (b[1]-a[1])*PH), n((c[0]-a[0])*PW, (c[1]-a[1])*PH)];
+}
+function inputDir(){
+  const k = ball.keys, ix = (k.has('d') ? 1 : 0) - (k.has('a') ? 1 : 0), iy = (k.has('s') ? 1 : 0) - (k.has('w') ? 1 : 0);
+  if (!ix && !iy) return [0, 0];
+  let d = [ix, iy];
+  if (state.ball.dir === 'wall') {
+    const g = surfAt(ball.p[0], ball.p[1]) || ball.surf; if (g) ball.surf = g;
+    const ax = g && wallAxes(g, ball.p[0], ball.p[1]);
+    if (ax) {
+      // A/D follow whichever of the wall's lines runs closest to sideways, W/S the other one
+      const [eu, ev] = ax, h = Math.abs(eu[0]) >= Math.abs(ev[0]) ? eu : ev, vv = h === eu ? ev : eu;
+      const sh = Math.sign(h[0]) || 1, sv = Math.sign(vv[1]) || 1;
+      d = [h[0]*ix*sh + vv[0]*iy*sv, h[1]*ix*sh + vv[1]*iy*sv];
+    }
+  }
+  const l = Math.hypot(d[0], d[1]) || 1; return [d[0] / l, d[1] / l];
+}
+function stepBall(){
+  const now = performance.now(), dt = Math.min(0.05, (now - (ball.last || now)) / 1000); ball.last = now;
+  if (!state.ball.on) return;
+  ball.geo = ballGeo(); if (!ball.geo.length) { ball.p = null; return; }
+  const b = state.ball, R = b.size / 100 * state.outH, S = b.speed / 100 * state.outH, K = 4;
+  if (!ball.p || !okAt(ball.p[0], ball.p[1])) { spawnBall(R); ball.v = [0, 0]; ball.trail = []; }
+  const d = inputDir(), damp = Math.exp(-K * dt);
+  // accelerate towards the keys, with drag so top speed is S and it glides to a stop when you let go
+  ball.v = [(ball.v[0] + d[0] * S * K * dt) * damp, (ball.v[1] + d[1] * S * K * dt) * damp];
+  const n = Math.min(40, Math.max(1, Math.ceil(Math.hypot(ball.v[0], ball.v[1]) * dt / (R * 0.2 + 1))));
+  for (let i = 0; i < n; i++) moveBall(dt / n, R);
+  if (b.trail) { ball.trail.push(ball.p.slice()); if (ball.trail.length > 14) ball.trail.shift(); }
+}
+function moveBall(h, R){
+  const [x, y] = ball.p, nx = x + ball.v[0]*h, ny = y + ball.v[1]*h;
+  const inNow = fits(x, y, R);
+  if (inNow ? fits(nx, ny, R) : okAt(nx, ny)) { ball.p = [nx, ny]; return; }
+  // blocked: the edge's normal points away from the samples that fell off the surfaces
+  let mx = 0, my = 0;
+  for (const [c, s] of RING) if (!okAt(nx + c*R, ny + s*R)) { mx -= c; my -= s; }
+  if (!mx && !my) { mx = -ball.v[0]; my = -ball.v[1]; }
+  const l = Math.hypot(mx, my) || 1; mx /= l; my /= l;
+  const vn = ball.v[0]*mx + ball.v[1]*my, e = state.ball.bounce / 100;
+  if (vn < 0) ball.v = [ball.v[0] - (1 + e)*vn*mx, ball.v[1] - (1 + e)*vn*my];
+  else ball.v = [ball.v[0]*0.5, ball.v[1]*0.5];
+  // slide along the edge with what's left, if that fits
+  const sx = x + ball.v[0]*h, sy = y + ball.v[1]*h;
+  if (inNow ? fits(sx, sy, R) : okAt(sx, sy)) ball.p = [sx, sy];
+}
+const bcan = document.createElement('canvas'), bctx = bcan.getContext('2d');
+const mcan = document.createElement('canvas'), mctx = mcan.getContext('2d');
+function shade(hex, f){ const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.round(f < 1 ? v * f : v + (255 - v) * (f - 1))); return `rgb(${c})`; }
+function drawBall(ctx, W, H){
+  if (!state.ball.on || !ball.p) return;
+  const k = H / state.outH, kx = W / state.outW, R = state.ball.size / 100 * state.outH * k, col = state.ball.color;
+  const pts = (state.ball.trail ? ball.trail : []).concat([ball.p]).map(p => [p[0]*kx, p[1]*k]);
+  const pad = R * 2.4 + 2;
+  const x0 = Math.floor(Math.min(...pts.map(p => p[0])) - pad), y0 = Math.floor(Math.min(...pts.map(p => p[1])) - pad);
+  const w = Math.ceil(Math.max(...pts.map(p => p[0])) + pad) - x0, h = Math.ceil(Math.max(...pts.map(p => p[1])) + pad) - y0;
+  if (w <= 0 || h <= 0 || w > 4096 || h > 4096) return;
+  if (bcan.width !== w || bcan.height !== h) { bcan.width = w; bcan.height = h; mcan.width = w; mcan.height = h; }
+  bctx.setTransform(1, 0, 0, 1, -x0, -y0); bctx.globalCompositeOperation = 'source-over'; bctx.clearRect(x0, y0, w, h);
+  pts.slice(0, -1).forEach((p, i, a) => { const t = (i + 1) / (a.length + 1); bctx.globalAlpha = t * 0.35; bctx.fillStyle = col; bctx.beginPath(); bctx.arc(p[0], p[1], R * (0.35 + 0.6*t), 0, Math.PI*2); bctx.fill(); });
+  bctx.globalAlpha = 1;
+  const [cx, cy] = pts[pts.length - 1];
+  const glow = bctx.createRadialGradient(cx, cy, R * 0.7, cx, cy, R * 2.4);
+  glow.addColorStop(0, shade(col, 1)); glow.addColorStop(1, 'rgba(0,0,0,0)');
+  bctx.globalAlpha = 0.35; bctx.fillStyle = glow; bctx.beginPath(); bctx.arc(cx, cy, R * 2.4, 0, Math.PI*2); bctx.fill(); bctx.globalAlpha = 1;
+  const sph = bctx.createRadialGradient(cx - R*0.35, cy - R*0.4, R*0.05, cx, cy, R);
+  sph.addColorStop(0, '#ffffff'); sph.addColorStop(0.3, shade(col, 1.1)); sph.addColorStop(0.85, shade(col, 0.75)); sph.addColorStop(1, shade(col, 0.5));
+  bctx.fillStyle = sph; bctx.beginPath(); bctx.arc(cx, cy, R, 0, Math.PI*2); bctx.fill();
+  // keep it on the surfaces (plus the seam gap), so nothing lands on the furniture
+  mctx.setTransform(1, 0, 0, 1, -x0, -y0); mctx.clearRect(x0, y0, w, h);
+  mctx.fillStyle = mctx.strokeStyle = '#fff'; mctx.lineJoin = 'round'; mctx.lineWidth = Math.max(0.01, state.ball.gap * 2 * k);
+  for (const g of ball.geo) {
+    mctx.beginPath(); g.poly.forEach((p, i) => i ? mctx.lineTo(p[0]*kx, p[1]*k) : mctx.moveTo(p[0]*kx, p[1]*k)); mctx.closePath();
+    mctx.fill(); if (state.ball.gap > 0) mctx.stroke();
+  }
+  bctx.setTransform(1, 0, 0, 1, 0, 0); bctx.globalCompositeOperation = 'destination-in'; bctx.drawImage(mcan, 0, 0); bctx.globalCompositeOperation = 'source-over';
+  ctx.drawImage(bcan, x0, y0);
+}
 
 /* ---------- GL ---------- */
 const VS = `#version 300 es
@@ -816,6 +981,7 @@ function frame(){
     if (s.kind === 'image') { if (s.dirty && upload(s.tex, s.el)) { s.dirty = false; s.ready = true; } }
     else if (s.el.readyState >= 2 && s.el.videoWidth) { if (upload(s.tex, s.el)) s.ready = true; }
   }
+  stepBall();
   gl.viewport(0, 0, canvas.width, canvas.height);
   gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -829,13 +995,14 @@ function frame(){
     gl.uniformMatrix3fv(U.uH, false, [Hi[0],Hi[3],Hi[6], Hi[1],Hi[4],Hi[7], Hi[2],Hi[5],Hi[8]]);
     const src = sources.get(s.src);
     let mode = 1;
-    if (src && src.kind === 'black') mode = 2;
+    const bbg = state.ball.on ? state.ball.bg : 'content';
+    if ((src && src.kind === 'black') || bbg === 'black') mode = 2;
     else if (src && src.kind !== 'grid' && src.ready) { mode = 0; gl.bindTexture(gl.TEXTURE_2D, src.tex); }
     gl.uniform1i(U.uMode, mode);
     gl.uniform4fv(U.uCrop, cropRect(s.crop));
     gl.uniform3fv(U.uTint, TINTS[s.tint]);
     gl.uniform1f(U.uFeather, s.feather / 100);
-    gl.uniform1f(U.uBright, s.bright / 100);
+    gl.uniform1f(U.uBright, s.bright / 100 * (bbg === 'dim' ? 0.3 : 1));
     gl.uniform1f(U.uOpacity, s.opacity / 100);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (masked) gl.disable(gl.STENCIL_TEST);
@@ -846,6 +1013,7 @@ function frame(){
       if (outCanvas.width !== canvas.width || outCanvas.height !== canvas.height) { outCanvas.width = canvas.width; outCanvas.height = canvas.height; }
       outCtx.setTransform(1, 0, 0, 1, 0, 0);
       outCtx.drawImage(canvas, 0, 0);
+      drawBall(outCtx, outCanvas.width, outCanvas.height);
       if (state.guides) drawGuides(outCtx, outCanvas.width, outCanvas.height, Math.max(1, outCanvas.height / 720), true);
     } catch(e) {}
   }
@@ -863,15 +1031,16 @@ function frame(){
   octx.fillStyle = 'rgba(255,255,255,.35)'; octx.font = '11px -apple-system, system-ui, sans-serif'; octx.textAlign = 'left'; octx.textBaseline = 'top';
   octx.fillText('off the projector', 6, 5);
   octx.translate(Mx, My);
+  drawBall(octx, view.w, view.h);
   drawGuides(octx, view.w, view.h, 1, false);
   schedule();
 }
 
 addEventListener('resize', layout);
 addEventListener('beforeunload', () => { if (outOpen()) out.close(); });
-renderLists(); renderEditor(); syncView(); layout();
+renderLists(); renderEditor(); syncView(); syncBall(); layout();
 schedule(true);
-window.__wm = { get state(){ return state; }, sources, get out(){ return out; } };
+window.__wm = { get state(){ return state; }, sources, get out(){ return out; }, ball };
 })();
 </script>
 </body>
