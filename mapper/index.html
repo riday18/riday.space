@@ -216,6 +216,7 @@ function load(){
   return null;
 }
 let state = load() || defaults();
+const hooks = {}; // filled in by game modules: key, keyup, blur, step, draw, surface
 let selId = state.surfaces[0] ? state.surfaces[0].id : null;
 let selCorner = 0, selMask = -1, hover = null;
 const curSurf = () => state.surfaces.find(s => s.id === selId) || null;
@@ -227,7 +228,7 @@ const undoStack = [];
 function pushUndo(){ undoStack.push(JSON.stringify(state)); if (undoStack.length > 80) undoStack.shift(); }
 function doUndo(){
   const s = undoStack.pop(); if (!s) return toast('Nothing to undo');
-  const keep = {outW:state.outW, outH:state.outH, margin:state.margin, ball:state.ball};
+  const keep = {outW:state.outW, outH:state.outH, margin:state.margin, ball:state.ball, game:state.game};
   state = Object.assign(JSON.parse(s), keep);
   if (!curSurf()) selId = state.surfaces[0] ? state.surfaces[0].id : null;
   changed();
@@ -369,7 +370,7 @@ function srcMeta(s){
 function renderLists(){
   const sl = $('#srcList'); sl.innerHTML = '';
   for (const s of sources.values()) {
-    if (s.kind === 'grid' || s.kind === 'black') continue;
+    if (s.kind === 'grid' || s.kind === 'black' || s.kind === 'canvas') continue;
     const li = document.createElement('li'); li.style.cursor = 'default';
     li.innerHTML = `<span>${{video:'🎞', image:'🖼', stream:'🖥', camera:'📷'}[s.kind] || '•'}</span><span class="nm"></span><span class="meta"></span>`;
     li.querySelector('.nm').textContent = s.name; li.querySelector('.nm').title = s.name;
@@ -488,7 +489,7 @@ $('#impFile').addEventListener('change', async e => {
 let resetArm = 0;
 $('#btnReset').addEventListener('click', e => {
   const b = e.currentTarget;
-  if (Date.now() - resetArm < 3000) { pushUndo(); const k = {outW:state.outW, outH:state.outH, margin:state.margin, ball:state.ball}; state = Object.assign(defaults(), k); selId = state.surfaces[0].id; changed(); b.textContent = 'Reset all'; resetArm = 0; toast('Reset to 3 walls (⌘Z to undo)'); }
+  if (Date.now() - resetArm < 3000) { pushUndo(); const k = {outW:state.outW, outH:state.outH, margin:state.margin, ball:state.ball, game:state.game}; state = Object.assign(defaults(), k); selId = state.surfaces[0].id; changed(); b.textContent = 'Reset all'; resetArm = 0; toast('Reset to 3 walls (⌘Z to undo)'); }
   else { resetArm = Date.now(); b.textContent = 'Click again'; setTimeout(() => { b.textContent = 'Reset all'; }, 3000); }
 });
 
@@ -658,6 +659,7 @@ function onKey(e){
   const t = e.target, tag = t && t.tagName;
   if ((tag === 'INPUT' && (t.type === 'text' || t.type === 'number')) || tag === 'SELECT' || tag === 'TEXTAREA') { if (e.key === 'Escape') t.blur(); return; }
   if (tag === 'INPUT' && t.type === 'range' && e.key.startsWith('Arrow')) return;
+  if (hooks.key && !e.metaKey && !e.ctrlKey && hooks.key(e)) return;
   const k = e.key, s = curSurf();
   if ((e.metaKey || e.ctrlKey) && k.toLowerCase() === 'z') { e.preventDefault(); return doUndo(); }
   if (e.metaKey || e.ctrlKey) return;
@@ -696,8 +698,8 @@ function onKey(e){
   else if (/^[1-9]$/.test(k)) { const x = state.surfaces[+k - 1]; if (x) { selId = x.id; selMask = -1; renderLists(); renderEditor(); } }
 }
 addEventListener('keydown', onKey);
-function onKeyUp(e){ ball.keys.delete(e.key.toLowerCase()); }
-function clearKeys(){ ball.keys.clear(); }
+function onKeyUp(e){ ball.keys.delete(e.key.toLowerCase()); if (hooks.keyup) hooks.keyup(e); }
+function clearKeys(){ ball.keys.clear(); if (hooks.blur) hooks.blur(); }
 addEventListener('keyup', onKeyUp); addEventListener('blur', clearKeys);
 
 /* ---------- ball mode: a ball rolled with WASD across every surface ---------- */
@@ -1033,12 +1035,15 @@ function frame(){
   }
   layout(); glSize();
   if (!rescued && view.w > 60) { rescued = true; rescue(); }
+  if (hooks.step) try { hooks.step(); } catch(e) { console.error(e); }
   for (const s of sources.values()) {
     if (!s.tex || !s.el) continue;
     if (s.kind === 'image') { if (s.dirty && upload(s.tex, s.el)) { s.dirty = false; s.ready = true; } }
+    else if (s.kind === 'canvas') { if (s.dirty && upload(s.tex, s.el)) { s.dirty = false; s.ready = true; } }
     else if (s.el.readyState >= 2 && s.el.videoWidth) { if (upload(s.tex, s.el)) s.ready = true; }
   }
   stepBall();
+
   gl.viewport(0, 0, canvas.width, canvas.height);
   gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -1050,9 +1055,10 @@ function frame(){
     const Hi = inv3(sq2quad(s.pts)); if (!Hi) continue;
     const masked = !!(s.mask && s.mask.length >= 3) && stencilShape(s);
     gl.uniformMatrix3fv(U.uH, false, [Hi[0],Hi[3],Hi[6], Hi[1],Hi[4],Hi[7], Hi[2],Hi[5],Hi[8]]);
-    const src = sources.get(s.src);
+    const ovr = hooks.surface ? hooks.surface(s) : null;
+    const src = sources.get(ovr && ovr.src ? ovr.src : s.src);
     let mode = 1;
-    const bbg = state.ball.on ? state.ball.bg : 'content';
+    const bbg = ovr ? ovr.bg : state.ball.on ? state.ball.bg : 'content';
     if ((src && src.kind === 'black') || bbg === 'black') mode = 2;
     else if (src && src.kind !== 'grid' && src.ready) { mode = 0; gl.bindTexture(gl.TEXTURE_2D, src.tex); }
     gl.uniform1i(U.uMode, mode);
@@ -1071,6 +1077,7 @@ function frame(){
       outCtx.setTransform(1, 0, 0, 1, 0, 0);
       outCtx.drawImage(canvas, 0, 0);
       drawBall(outCtx, outCanvas.width, outCanvas.height);
+      if (hooks.draw) try { hooks.draw(outCtx, outCanvas.width, outCanvas.height); } catch(e) { console.error(e); }
       if (state.guides) drawGuides(outCtx, outCanvas.width, outCanvas.height, Math.max(1, outCanvas.height / 720), true);
     } catch(e) {}
   }
@@ -1089,6 +1096,7 @@ function frame(){
   octx.fillText('off the projector', 6, 5);
   octx.translate(Mx, My);
   drawBall(octx, view.w, view.h);
+  if (hooks.draw) try { hooks.draw(octx, view.w, view.h); } catch(e) { console.error(e); }
   drawGuides(octx, view.w, view.h, 1, false);
   schedule();
 }
@@ -1097,8 +1105,12 @@ addEventListener('resize', layout);
 addEventListener('beforeunload', () => { if (outOpen()) out.close(); });
 renderLists(); renderEditor(); syncView(); syncBall(); layout();
 schedule(true);
-window.__wm = { get state(){ return state; }, sources, get out(){ return out; }, ball };
+function addCanvasSource(name, el){ const src = {name, kind:'canvas', el, dirty:true}; src.id = 'cv_' + uid(); src.tex = newTex(); sources.set(src.id, src); return src; }
+// everything a game module (stickfight.js) needs from the mapper
+window.__wm = { get state(){ return state; }, sources, get out(){ return out; }, ball, hooks, save, toast, addCanvasSource, setBall,
+  geo:{sq2quad, inv3, toUV, uvToScr, shapeScr, ptInPoly, segDist, centroid, jac, inv2, mul, validCell, polyDist} };
 })();
 </script>
+<script src="stickfight.js"></script>
 </body>
 </html>
