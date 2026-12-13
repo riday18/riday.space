@@ -66,6 +66,8 @@ button.tiny{padding:2px 7px}
 .field{display:grid;grid-template-columns:76px 1fr;align-items:center;gap:8px;margin:7px 0}
 .field label{color:var(--mute);font-size:12px}
 input[type=color]{width:100%;height:26px;padding:1px 3px;background:#1b1e26;border:1px solid #343a48;border-radius:7px}
+.pair{display:flex;align-items:center;gap:6px;color:var(--mute);font-size:12px}
+input[type=number]{width:100%;min-width:0;background:#1b1e26;color:var(--text);border:1px solid #343a48;border-radius:7px;padding:5px 7px;font:inherit}
 input[type=text],select{width:100%;min-width:0;background:#1b1e26;color:var(--text);border:1px solid #343a48;border-radius:7px;padding:5px 7px;font:inherit}
 .sl{display:grid;grid-template-columns:76px 1fr 38px;align-items:center;gap:8px;margin:4px 0}
 .sl span{color:var(--mute);font-size:12px}
@@ -107,6 +109,8 @@ kbd{display:inline-block;min-width:17px;padding:0 4px;border:1px solid #3a4050;b
       <div id="editor" hidden>
         <div class="field"><label for="eName">Name</label><input id="eName" type="text"></div>
         <div class="field"><label for="eSrc">Shows</label><select id="eSrc"></select></div>
+        <div class="field"><label for="eCw" title="Press G, then measure one square of the grid on the real wall">Grid square</label><div class="pair"><input id="eCw" type="number" min="0" step="0.5" placeholder="width"><span>×</span><input id="eCh" type="number" min="0" step="0.5" placeholder="height"><span>cm</span></div></div>
+        <p class="help" style="margin:-3px 0 4px">Real size of one test-grid square on this wall (press <kbd>G</kbd> and measure). Width runs along the surface's top edge. Used by ball mode.</p>
         <div class="sub">Shape <span id="eShapeInfo"></span></div>
         <div class="row">
           <button id="eTri" title="Three-point shape, good for a sloped ceiling">Triangle</button>
@@ -139,12 +143,13 @@ kbd{display:inline-block;min-width:17px;padding:0 4px;border:1px solid #3a4050;b
       <h3>Ball mode<span class="sp"></span><kbd>B</kbd></h3>
       <label class="chk"><input type="checkbox" id="bOn"> Roll a ball across the surfaces with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></label>
       <div id="ballOpts">
+        <p class="help" id="bMissing" style="color:var(--warn);margin:0 0 6px" hidden></p>
         <div class="field"><label for="bDir">Keys push</label><select id="bDir"><option value="wall">Along each wall</option><option value="screen">Screen up / down / left / right</option></select></div>
         <div class="field"><label for="bBg">Surfaces</label><select id="bBg"><option value="content">Show your content</option><option value="dim">Dimmed</option><option value="black">Black, ball only</option></select></div>
         <div id="ballSliders"></div>
         <div class="field"><label for="bCol">Colour</label><input type="color" id="bCol"></div>
         <label class="chk"><input type="checkbox" id="bTrail"> Trail</label>
-        <p class="help" style="margin:6px 0 0">Click the projector window once so it gets the keys (this window works too). <kbd>R</kbd> puts the ball back. <b>Seam gap</b> lets it jump small gaps between surfaces; it bounces off the outer edge.</p>
+        <p class="help" style="margin:6px 0 0">Click the projector window once so it gets the keys (this window works too). <kbd>R</kbd> puts the ball back. <b>Seam gap</b> lets it jump small gaps between surfaces; it bounces off the outer edge. Size and speed are real centimetres, from each surface's <b>Grid square</b>.</p>
       </div>
     </section>
 
@@ -191,8 +196,8 @@ function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add
 
 /* ---------- state ---------- */
 function uid(){ return Math.random().toString(36).slice(2,9); }
-function mk(name, pts, ti){ return {id:uid(), name, pts, src:'grid', srcName:'', crop:[0,0,0,0], feather:0, bright:100, opacity:100, tint:ti % TINTS.length, mask:null}; }
-const BALL = {on:false, dir:'wall', bg:'content', size:2.5, speed:45, gap:16, bounce:55, color:'#ffffff', trail:true};
+function mk(name, pts, ti){ return {id:uid(), name, pts, src:'grid', srcName:'', crop:[0,0,0,0], feather:0, bright:100, opacity:100, tint:ti % TINTS.length, mask:null, cell:null}; }
+const BALL = {on:false, dir:'wall', bg:'content', rcm:6, vcm:90, gap:16, bounce:55, color:'#ffffff', trail:true};
 function defaults(){ return { ball:Object.assign({}, BALL), surfaces:[
   mk('Left wall',  [[.05,.16],[.32,.21],[.32,.79],[.05,.84]], 0),
   mk('Back wall',  [[.35,.21],[.65,.21],[.65,.79],[.35,.79]], 1),
@@ -217,7 +222,7 @@ const curSurf = () => state.surfaces.find(s => s.id === selId) || null;
 
 let saveT = 0;
 function save(){ clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch(e){} }, 250); }
-function changed(){ save(); renderLists(); renderEditor(); syncView(); }
+function changed(){ save(); renderLists(); renderEditor(); syncView(); syncBall(); }
 const undoStack = [];
 function pushUndo(){ undoStack.push(JSON.stringify(state)); if (undoStack.length > 80) undoStack.shift(); }
 function doUndo(){
@@ -414,11 +419,21 @@ function renderEditor(){
   for (const src of sources.values()) { const o = document.createElement('option'); o.value = src.id; o.textContent = src.name; sel.appendChild(o); }
   if (!sources.has(s.src)) { const o = document.createElement('option'); o.value = s.src; o.textContent = `Missing: ${s.srcName || 'source'} (re-add it)`; sel.appendChild(o); }
   sel.value = s.src;
+  const c = validCell(s.cell) ? s.cell : null;
+  if (document.activeElement !== $('#eCw')) $('#eCw').value = c ? c[0] : '';
+  if (document.activeElement !== $('#eCh')) $('#eCh').value = c ? c[1] : '';
   $('#eRect').hidden = !s.mask; $('#eCustom').hidden = !!s.mask;
   $('#eShapeInfo').textContent = s.mask ? `· ${s.mask.length} points` : '· 4 corners';
   SL.forEach(([k]) => { const v = k[0] === 'c' ? s.crop[+k[1]] : s[k]; $('#e_'+k).value = v; $('#o_'+k).textContent = v + '%'; });
 }
 $('#eName').addEventListener('focus', pushUndo);
+['#eCw', '#eCh'].forEach(id => {
+  $(id).addEventListener('focus', pushUndo);
+  $(id).addEventListener('input', () => {
+    const s = curSurf(); if (!s) return; const w = parseFloat($('#eCw').value), h = parseFloat($('#eCh').value);
+    s.cell = w > 0 && h > 0 ? [w, h] : null; save(); syncBall();
+  });
+});
 $('#eName').addEventListener('input', e => { const s = curSurf(); if (!s) return; s.name = e.target.value || 'Surface'; save(); renderLists(); });
 $('#eSrc').addEventListener('change', e => {
   const s = curSurf(); if (!s) return; pushUndo();
@@ -641,7 +656,7 @@ ov.addEventListener('pointercancel', endDrag);
 let lastNudge = 0;
 function onKey(e){
   const t = e.target, tag = t && t.tagName;
-  if ((tag === 'INPUT' && t.type === 'text') || tag === 'SELECT' || tag === 'TEXTAREA') { if (e.key === 'Escape') t.blur(); return; }
+  if ((tag === 'INPUT' && (t.type === 'text' || t.type === 'number')) || tag === 'SELECT' || tag === 'TEXTAREA') { if (e.key === 'Escape') t.blur(); return; }
   if (tag === 'INPUT' && t.type === 'range' && e.key.startsWith('Arrow')) return;
   const k = e.key, s = curSurf();
   if ((e.metaKey || e.ctrlKey) && k.toLowerCase() === 'z') { e.preventDefault(); return doUndo(); }
@@ -686,10 +701,13 @@ function clearKeys(){ ball.keys.clear(); }
 addEventListener('keyup', onKeyUp); addEventListener('blur', clearKeys);
 
 /* ---------- ball mode: a ball rolled with WASD across every surface ---------- */
-// The ball lives in projector pixels, so wherever two surfaces touch on the projector it rolls straight over the seam.
+// Position lives in projector pixels, so wherever two surfaces touch on the projector the ball rolls straight over the seam.
 // It may sit on any surface or in a gap of up to "seam gap" px between two of them; anything else is a wall it bounces off.
-const ball = {p:null, v:[0, 0], keys:new Set(), trail:[], geo:[], last:0, surf:null};
-const BSL = [['size','Size',1,8,.5,'%'],['speed','Speed',10,150,5,''],['bounce','Bounce',0,95,5,'%'],['gap','Seam gap',0,60,2,'px']];
+// Size and speed are in real centimetres: each surface's "grid square" size (one of the 8x8 test-grid squares, measured
+// on the wall) turns the surface's perspective into a cm frame, so the ball is round and the same size everywhere.
+// Velocity is kept in cm/s in the current surface's own frame (x along its top edge, y along its side).
+const ball = {p:null, v:[0, 0], sid:null, keys:new Set(), trail:[], geo:[], last:0, k0:1};
+const BSL = [['rcm','Size',2,30,1,' cm'],['vcm','Speed',10,300,10,' cm/s'],['bounce','Bounce',0,95,5,'%'],['gap','Seam gap',0,60,2,' px']];
 BSL.forEach(([k, label, min, max, step, unit]) => {
   const row = document.createElement('div'); row.className = 'sl';
   row.innerHTML = `<span>${label}</span><input type="range" min="${min}" max="${max}" step="${step}" id="b_${k}"><output id="ob_${k}"></output>`;
@@ -701,6 +719,9 @@ function syncBall(){
   $('#bOn').checked = b.on; $('#ballOpts').hidden = !b.on;
   $('#bDir').value = b.dir; $('#bBg').value = b.bg; $('#bCol').value = b.color; $('#bTrail').checked = b.trail;
   BSL.forEach(([k,,,,, unit]) => { $('#b_'+k).value = b[k]; $('#ob_'+k).textContent = b[k] + unit; });
+  const n = state.surfaces.filter(s => !validCell(s.cell)).length;
+  $('#bMissing').hidden = !b.on || !n;
+  $('#bMissing').textContent = `${n} surface${n > 1 ? 's have' : ' has'} no grid-square size yet, so the ball is a guess there. Select it and fill in Grid square.`;
 }
 function setBall(on){
   state.ball.on = on; ball.keys.clear(); ball.trail = []; ball.v = [0, 0];
@@ -714,18 +735,36 @@ $('#bBg').addEventListener('change', e => { state.ball.bg = e.target.value; save
 $('#bCol').addEventListener('input', e => { state.ball.color = e.target.value; save(); });
 $('#bTrail').addEventListener('change', e => { state.ball.trail = e.target.checked; ball.trail = []; save(); e.target.blur(); });
 
+const validCell = c => Array.isArray(c) && c[0] > 0 && c[1] > 0;
 function polyDist(poly, x, y){ let d = Infinity; for (let i = 0; i < poly.length; i++) d = Math.min(d, segDist(x, y, poly[i], poly[(i+1) % poly.length])); return d; }
+// 2x2 matrix [a,b,c,d]: projector px per cm, px = [a*x + b*y, c*x + d*y] for a step of (x, y) cm on the surface
+function jac(g, x, y){
+  const k0 = ball.k0;
+  if (!g || !g.cell) return [k0, 0, 0, k0];
+  const PW = state.outW, PH = state.outH, q = toUV(g.Hi, x / PW, y / PH); if (!q) return [k0, 0, 0, k0];
+  const u = Math.min(1, Math.max(0, q[0])), v = Math.min(1, Math.max(0, q[1])), e = 0.005;
+  const a = uvToScr(g.Hm, u, v), b = uvToScr(g.Hm, u + e, v), c = uvToScr(g.Hm, u, v + e);
+  const su = 1 / (8 * g.cell[0] * e), sv = 1 / (8 * g.cell[1] * e);
+  const J = [(b[0]-a[0])*PW*su, (c[0]-a[0])*PW*sv, (b[1]-a[1])*PH*su, (c[1]-a[1])*PH*sv];
+  return Math.abs(J[0]*J[3] - J[1]*J[2]) < 1e-6 ? [k0, 0, 0, k0] : J;
+}
+const mul = (J, x, y) => [J[0]*x + J[1]*y, J[2]*x + J[3]*y];
+function inv2(J){ const d = J[0]*J[3] - J[1]*J[2]; return [J[3]/d, -J[1]/d, -J[2]/d, J[0]/d]; }
 function ballGeo(){
   const PW = state.outW, PH = state.outH, g = [];
   for (const s of state.surfaces) {
     const Hm = sq2quad(s.pts), Hi = inv3(Hm); if (!Hi) continue;
     const poly = shapeScr(s).map(p => [p[0]*PW, p[1]*PH]);
     let area = 0; for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i+1) % poly.length]; area += a[0]*b[1] - b[0]*a[1]; }
-    g.push({s, Hm, Hi, poly, area: area / 2});
+    g.push({s, Hm, Hi, poly, area: area / 2, cell: validCell(s.cell) ? s.cell : null});
   }
+  // surfaces without a measured size borrow the typical px-per-cm of the measured ones (or assume the projection is 2 m tall)
+  const ks = g.filter(x => x.cell).map(x => { const c = centroid(x.poly), J = jac(x, c[0], c[1]); return Math.sqrt(Math.abs(J[0]*J[3] - J[1]*J[2])); }).sort((a, b) => a - b);
+  ball.k0 = ks.length ? ks[ks.length >> 1] : PH / 200;
   return g;
 }
 function surfAt(x, y){ for (let i = ball.geo.length - 1; i >= 0; i--) if (ptInPoly(ball.geo[i].poly, x, y)) return ball.geo[i]; return null; }
+const curGeo = () => ball.geo.find(g => g.s.id === ball.sid) || null;
 // on a surface, or in a gap between two surfaces no wider than the seam gap (the outer edge stays a hard wall)
 function okAt(x, y){
   const gap = state.ball.gap; let near = 0;
@@ -736,92 +775,110 @@ function okAt(x, y){
   return false;
 }
 const RING = Array.from({length:16}, (_, i) => [Math.cos(i * Math.PI / 8), Math.sin(i * Math.PI / 8)]);
-function fits(x, y, R){ if (!okAt(x, y)) return false; for (const [c, s] of RING) if (!okAt(x + c*R, y + s*R)) return false; return true; }
+function fits(x, y, J, R){
+  if (!okAt(x, y)) return false;
+  for (const [c, s] of RING) { const o = mul(J, c*R, s*R); if (!okAt(x + o[0], y + o[1])) return false; }
+  return true;
+}
 function spawnBall(R){
   const order = [...ball.geo].sort((a, b) => Math.abs(b.area) - Math.abs(a.area));
-  for (const g of order) { const c = centroid(g.poly); if (fits(c[0], c[1], R)) { ball.p = c; return; } }
-  ball.p = order.length ? centroid(order[0].poly) : [state.outW / 2, state.outH / 2];
+  for (const g of order) { const c = centroid(g.poly); if (fits(c[0], c[1], jac(g, c[0], c[1]), R)) { ball.p = c; ball.sid = g.s.id; return; } }
+  const g = order[0]; ball.p = centroid(g.poly); ball.sid = g.s.id;
 }
-// unit directions, in projector pixels, of a surface's own horizontal (u) and vertical (v) lines at a point
-function wallAxes(g, x, y){
-  const PW = state.outW, PH = state.outH, q = toUV(g.Hi, x / PW, y / PH); if (!q) return null;
-  const u = Math.min(1, Math.max(0, q[0])), v = Math.min(1, Math.max(0, q[1])), e = 0.01;
-  const a = uvToScr(g.Hm, u, v), b = uvToScr(g.Hm, u + e, v), c = uvToScr(g.Hm, u, v + e);
-  const n = (dx, dy) => { const l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l]; };
-  return [n((b[0]-a[0])*PW, (b[1]-a[1])*PH), n((c[0]-a[0])*PW, (c[1]-a[1])*PH)];
-}
-function inputDir(){
+function inputDir(J){
   const k = ball.keys, ix = (k.has('d') ? 1 : 0) - (k.has('a') ? 1 : 0), iy = (k.has('s') ? 1 : 0) - (k.has('w') ? 1 : 0);
   if (!ix && !iy) return [0, 0];
-  let d = [ix, iy];
+  let d;
   if (state.ball.dir === 'wall') {
-    const g = surfAt(ball.p[0], ball.p[1]) || ball.surf; if (g) ball.surf = g;
-    const ax = g && wallAxes(g, ball.p[0], ball.p[1]);
-    if (ax) {
-      // A/D follow whichever of the wall's lines runs closest to sideways, W/S the other one
-      const [eu, ev] = ax, h = Math.abs(eu[0]) >= Math.abs(ev[0]) ? eu : ev, vv = h === eu ? ev : eu;
-      const sh = Math.sign(h[0]) || 1, sv = Math.sign(vv[1]) || 1;
-      d = [h[0]*ix*sh + vv[0]*iy*sv, h[1]*ix*sh + vv[1]*iy*sv];
-    }
-  }
+    // A/D push along whichever of the surface's own lines runs closest to sideways on the projector, W/S along the other
+    const lu = Math.hypot(J[0], J[2]), lv = Math.hypot(J[1], J[3]);
+    const uSide = Math.abs(J[0]) / lu >= Math.abs(J[1]) / lv;
+    const su = uSide ? (Math.sign(J[0]) || 1) : (Math.sign(J[2]) || 1), sv = uSide ? (Math.sign(J[3]) || 1) : (Math.sign(J[1]) || 1);
+    d = uSide ? [ix * su, iy * sv] : [iy * su, ix * sv];
+  } else d = mul(inv2(J), ix, iy);
   const l = Math.hypot(d[0], d[1]) || 1; return [d[0] / l, d[1] / l];
 }
 function stepBall(){
   const now = performance.now(), dt = Math.min(0.05, (now - (ball.last || now)) / 1000); ball.last = now;
   if (!state.ball.on) return;
   ball.geo = ballGeo(); if (!ball.geo.length) { ball.p = null; return; }
-  const b = state.ball, R = b.size / 100 * state.outH, S = b.speed / 100 * state.outH, K = 4;
-  if (!ball.p || !okAt(ball.p[0], ball.p[1])) { spawnBall(R); ball.v = [0, 0]; ball.trail = []; }
-  const d = inputDir(), damp = Math.exp(-K * dt);
-  // accelerate towards the keys, with drag so top speed is S and it glides to a stop when you let go
+  const b = state.ball, R = b.rcm, S = b.vcm, K = 4;
+  if (!ball.p || !okAt(ball.p[0], ball.p[1]) || !curGeo()) { spawnBall(R); ball.v = [0, 0]; ball.trail = []; }
+  const J = jac(curGeo(), ball.p[0], ball.p[1]), d = inputDir(J), damp = Math.exp(-K * dt);
+  // accelerate towards the keys, with drag so top speed is S cm/s and it glides to a stop when you let go
   ball.v = [(ball.v[0] + d[0] * S * K * dt) * damp, (ball.v[1] + d[1] * S * K * dt) * damp];
-  const n = Math.min(40, Math.max(1, Math.ceil(Math.hypot(ball.v[0], ball.v[1]) * dt / (R * 0.2 + 1))));
+  const pv = mul(J, ball.v[0], ball.v[1]), rpx = R * Math.sqrt(Math.abs(J[0]*J[3] - J[1]*J[2]));
+  const n = Math.min(40, Math.max(1, Math.ceil(Math.hypot(pv[0], pv[1]) * dt / (rpx * 0.2 + 1))));
   for (let i = 0; i < n; i++) moveBall(dt / n, R);
-  if (b.trail) { ball.trail.push(ball.p.slice()); if (ball.trail.length > 14) ball.trail.shift(); }
+  if (b.trail) { ball.trail.push({p:ball.p.slice(), J:jac(curGeo(), ball.p[0], ball.p[1])}); if (ball.trail.length > 14) ball.trail.shift(); }
 }
 function moveBall(h, R){
-  const [x, y] = ball.p, nx = x + ball.v[0]*h, ny = y + ball.v[1]*h;
-  const inNow = fits(x, y, R);
-  if (inNow ? fits(nx, ny, R) : okAt(nx, ny)) { ball.p = [nx, ny]; return; }
-  // blocked: the edge's normal points away from the samples that fell off the surfaces
+  const [x, y] = ball.p, J = jac(curGeo(), x, y), dp = mul(J, ball.v[0]*h, ball.v[1]*h), nx = x + dp[0], ny = y + dp[1];
+  const inNow = fits(x, y, J, R);
+  if (inNow ? fits(nx, ny, J, R) : okAt(nx, ny)) return place(nx, ny, J);
+  // blocked: the edge's normal (in cm on this surface) points away from the ring samples that fell off the surfaces
   let mx = 0, my = 0;
-  for (const [c, s] of RING) if (!okAt(nx + c*R, ny + s*R)) { mx -= c; my -= s; }
+  for (const [c, s] of RING) { const o = mul(J, c*R, s*R); if (!okAt(nx + o[0], ny + o[1])) { mx -= c; my -= s; } }
   if (!mx && !my) { mx = -ball.v[0]; my = -ball.v[1]; }
   const l = Math.hypot(mx, my) || 1; mx /= l; my /= l;
   const vn = ball.v[0]*mx + ball.v[1]*my, e = state.ball.bounce / 100;
   if (vn < 0) ball.v = [ball.v[0] - (1 + e)*vn*mx, ball.v[1] - (1 + e)*vn*my];
   else ball.v = [ball.v[0]*0.5, ball.v[1]*0.5];
   // slide along the edge with what's left, if that fits
-  const sx = x + ball.v[0]*h, sy = y + ball.v[1]*h;
-  if (inNow ? fits(sx, sy, R) : okAt(sx, sy)) ball.p = [sx, sy];
+  const sp = mul(J, ball.v[0]*h, ball.v[1]*h), sx = x + sp[0], sy = y + sp[1];
+  if (inNow ? fits(sx, sy, J, R) : okAt(sx, sy)) place(sx, sy, J);
+}
+function place(x, y, J){
+  ball.p = [x, y];
+  const g = surfAt(x, y);
+  if (g && g.s.id !== ball.sid) {
+    // crossed a seam: carry the motion over as the same movement on the projector, then keep the speed in cm/s
+    const sp = Math.hypot(ball.v[0], ball.v[1]), pv = mul(J, ball.v[0], ball.v[1]);
+    ball.sid = g.s.id;
+    const v = mul(inv2(jac(g, x, y)), pv[0], pv[1]), l = Math.hypot(v[0], v[1]) || 1;
+    ball.v = [v[0] / l * sp, v[1] / l * sp];
+  }
 }
 const bcan = document.createElement('canvas'), bctx = bcan.getContext('2d');
 const mcan = document.createElement('canvas'), mctx = mcan.getContext('2d');
 function shade(hex, f){ const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.round(f < 1 ? v * f : v + (255 - v) * (f - 1))); return `rgb(${c})`; }
 function drawBall(ctx, W, H){
   if (!state.ball.on || !ball.p) return;
-  const k = H / state.outH, kx = W / state.outW, R = state.ball.size / 100 * state.outH * k, col = state.ball.color;
-  const pts = (state.ball.trail ? ball.trail : []).concat([ball.p]).map(p => [p[0]*kx, p[1]*k]);
-  const pad = R * 2.4 + 2;
-  const x0 = Math.floor(Math.min(...pts.map(p => p[0])) - pad), y0 = Math.floor(Math.min(...pts.map(p => p[1])) - pad);
-  const w = Math.ceil(Math.max(...pts.map(p => p[0])) + pad) - x0, h = Math.ceil(Math.max(...pts.map(p => p[1])) + pad) - y0;
-  if (w <= 0 || h <= 0 || w > 4096 || h > 4096) return;
+  const ky = H / state.outH, kx = W / state.outW, R = state.ball.rcm, col = state.ball.color;
+  const items = (state.ball.trail ? ball.trail.slice(0, -1) : []).concat([{p:ball.p, J:jac(curGeo(), ball.p[0], ball.p[1])}])
+    .map(t => ({x:t.p[0]*kx, y:t.p[1]*ky, M:[t.J[0]*kx, t.J[1]*kx, t.J[2]*ky, t.J[3]*ky]}));
+  // bounding box of every (glowing) ellipse
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const t of items) {
+    const ex = 2.4*R*Math.hypot(t.M[0], t.M[1]) + 2, ey = 2.4*R*Math.hypot(t.M[2], t.M[3]) + 2;
+    x0 = Math.min(x0, t.x - ex); x1 = Math.max(x1, t.x + ex); y0 = Math.min(y0, t.y - ey); y1 = Math.max(y1, t.y + ey);
+  }
+  x0 = Math.floor(x0); y0 = Math.floor(y0);
+  const w = Math.ceil(x1) - x0, h = Math.ceil(y1) - y0;
+  if (!(w > 0 && h > 0) || w > 4096 || h > 4096) return;
   if (bcan.width !== w || bcan.height !== h) { bcan.width = w; bcan.height = h; mcan.width = w; mcan.height = h; }
-  bctx.setTransform(1, 0, 0, 1, -x0, -y0); bctx.globalCompositeOperation = 'source-over'; bctx.clearRect(x0, y0, w, h);
-  pts.slice(0, -1).forEach((p, i, a) => { const t = (i + 1) / (a.length + 1); bctx.globalAlpha = t * 0.35; bctx.fillStyle = col; bctx.beginPath(); bctx.arc(p[0], p[1], R * (0.35 + 0.6*t), 0, Math.PI*2); bctx.fill(); });
-  bctx.globalAlpha = 1;
-  const [cx, cy] = pts[pts.length - 1];
-  const glow = bctx.createRadialGradient(cx, cy, R * 0.7, cx, cy, R * 2.4);
+  bctx.setTransform(1, 0, 0, 1, 0, 0); bctx.globalCompositeOperation = 'source-over'; bctx.clearRect(0, 0, w, h);
+  // draw in the surface's cm frame: the transform is the local perspective, so a circle lands round on the wall
+  const frame = t => bctx.setTransform(t.M[0], t.M[2], t.M[1], t.M[3], t.x - x0, t.y - y0);
+  items.slice(0, -1).forEach((t, i, a) => {
+    const f = (i + 1) / (a.length + 1); frame(t);
+    bctx.globalAlpha = f * 0.35; bctx.fillStyle = col; bctx.beginPath(); bctx.arc(0, 0, R * (0.35 + 0.6*f), 0, Math.PI*2); bctx.fill();
+  });
+  const t = items[items.length - 1]; frame(t); bctx.globalAlpha = 1;
+  const glow = bctx.createRadialGradient(0, 0, R * 0.7, 0, 0, R * 2.4);
   glow.addColorStop(0, shade(col, 1)); glow.addColorStop(1, 'rgba(0,0,0,0)');
-  bctx.globalAlpha = 0.35; bctx.fillStyle = glow; bctx.beginPath(); bctx.arc(cx, cy, R * 2.4, 0, Math.PI*2); bctx.fill(); bctx.globalAlpha = 1;
-  const sph = bctx.createRadialGradient(cx - R*0.35, cy - R*0.4, R*0.05, cx, cy, R);
+  bctx.globalAlpha = 0.35; bctx.fillStyle = glow; bctx.beginPath(); bctx.arc(0, 0, R * 2.4, 0, Math.PI*2); bctx.fill(); bctx.globalAlpha = 1;
+  // highlight up and to the left on the projector, whichever way the surface faces
+  const rpx = R * Math.sqrt(Math.abs(t.M[0]*t.M[3] - t.M[1]*t.M[2]));
+  let hl = mul(inv2(t.M), -0.35*rpx, -0.4*rpx); const hm = Math.hypot(hl[0], hl[1]); if (hm > 0.6*R) hl = [hl[0] / hm * 0.6*R, hl[1] / hm * 0.6*R];
+  const sph = bctx.createRadialGradient(hl[0], hl[1], R*0.05, 0, 0, R);
   sph.addColorStop(0, '#ffffff'); sph.addColorStop(0.3, shade(col, 1.1)); sph.addColorStop(0.85, shade(col, 0.75)); sph.addColorStop(1, shade(col, 0.5));
-  bctx.fillStyle = sph; bctx.beginPath(); bctx.arc(cx, cy, R, 0, Math.PI*2); bctx.fill();
+  bctx.fillStyle = sph; bctx.beginPath(); bctx.arc(0, 0, R, 0, Math.PI*2); bctx.fill();
   // keep it on the surfaces (plus the seam gap), so nothing lands on the furniture
   mctx.setTransform(1, 0, 0, 1, -x0, -y0); mctx.clearRect(x0, y0, w, h);
-  mctx.fillStyle = mctx.strokeStyle = '#fff'; mctx.lineJoin = 'round'; mctx.lineWidth = Math.max(0.01, state.ball.gap * 2 * k);
+  mctx.fillStyle = mctx.strokeStyle = '#fff'; mctx.lineJoin = 'round'; mctx.lineWidth = Math.max(0.01, state.ball.gap * 2 * ky);
   for (const g of ball.geo) {
-    mctx.beginPath(); g.poly.forEach((p, i) => i ? mctx.lineTo(p[0]*kx, p[1]*k) : mctx.moveTo(p[0]*kx, p[1]*k)); mctx.closePath();
+    mctx.beginPath(); g.poly.forEach((p, i) => i ? mctx.lineTo(p[0]*kx, p[1]*ky) : mctx.moveTo(p[0]*kx, p[1]*ky)); mctx.closePath();
     mctx.fill(); if (state.ball.gap > 0) mctx.stroke();
   }
   bctx.setTransform(1, 0, 0, 1, 0, 0); bctx.globalCompositeOperation = 'destination-in'; bctx.drawImage(mcan, 0, 0); bctx.globalCompositeOperation = 'source-over';
