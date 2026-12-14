@@ -47,12 +47,12 @@ Personal portfolio for Riday Raheja, a 3D artist (product visualization, motion 
   - Growth: projects under the desk start growing when the first project beside the desk drops below it; the others start as they drop below the desk and catch up; all finish at `g1` (just after the desk is gone).
   - Float and cursor push fade out per tile as soon as it moves off its collage spot, so it holds its path.
   - Tunables in `site.json` → `collage`: `grid_crop` and `scroll_length`. Both are in `?tune` and the admin. `?debug` exposes `window.__collage` (tiles with baked paths).
-- Message bubble (`#bubble`, inside `.stage-pin`): white iMessage-style bubble, text from `site.cta_text`, link from `site.cta_link` (defaults to mailto the site email). It has a reserved spot in the grid: the right-hand end of the second row, taking as many cells as it needs to stay full size (the whole row on phones). Hidden until the desk leaves, then pops in (scroll-linked) and rises into its spot with the projects (`bubbleAt` / `showBubble`); it floats a little during the settle and is completely still once the scroll is done. Projects slide under it rather than being pushed by it. On hover it scales up slightly (no movement) and a small reply button pops up at its bottom-right corner.
+- Message bubble (`#bubble`, inside `.stage-pin`), currently hidden: Riday removed it in Dec 2026 by emptying `site.cta_text` (set the text again in the admin to bring it back, grid spot included): white iMessage-style bubble, text from `site.cta_text`, link from `site.cta_link` (defaults to mailto the site email). It has a reserved spot in the grid: the right-hand end of the second row, taking as many cells as it needs to stay full size (the whole row on phones). Hidden until the desk leaves, then pops in (scroll-linked) and rises into its spot with the projects (`bubbleAt` / `showBubble`); it floats a little during the settle and is completely still once the scroll is done. Projects slide under it rather than being pushed by it. On hover it scales up slightly (no movement) and a small reply button pops up at its bottom-right corner.
 
 ## Content rules
 
 - About section (currently removed, see above): short bio, design roles list (Spalba, Swadesh, Designbox), then an operations block (Katalyst Sports, Legends League Cricket). Roughly 65% weight on 3D/design, 35% on operations.
-- The site is a showcase of past work. The only call to action is the message bubble Riday asked for ("Do you like my style? Let’s work together."). No pricing or "available for commissions" banners.
+- The site is a showcase of past work. The only call to action was the message bubble ("Do you like my style? Let’s work together."), now hidden at Riday's request. No pricing or "available for commissions" banners.
 
 ## Still to do
 
