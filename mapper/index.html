@@ -135,6 +135,7 @@ kbd{display:inline-block;min-width:17px;padding:0 4px;border:1px solid #3a4050;b
       <h3>On the wall</h3>
       <label class="chk"><input type="checkbox" id="optGuides"> Outlines, corners and cursor on the wall <kbd>H</kbd></label>
       <label class="chk"><input type="checkbox" id="optGrid"> Calibration grid on every surface <kbd>G</kbd></label>
+      <label class="chk"><input type="checkbox" id="optSnap"> Snap points to other surfaces' points <kbd>M</kbd></label>
       <div class="sl" style="margin-top:8px"><span title="How far past the projector edge you can see and drag, as a share of the projection">Margin</span><input type="range" id="optMargin" min="5" max="80" step="5"><output id="oMargin"></output></div>
       <p class="help" style="margin:6px 0 0">Keep outlines on while you line things up, then press <kbd>H</kbd> so the wall shows only your content.</p>
     </section>
@@ -164,7 +165,7 @@ kbd{display:inline-block;min-width:17px;padding:0 4px;border:1px solid #3a4050;b
     </section>
 
     <section class="help">
-      <p><b>Editing:</b> drag corners in the preview on the left. The ring on the wall follows your cursor. Hold <kbd>⇧</kbd> while dragging for fine control. Drag inside a surface to move it.</p>
+      <p><b>Editing:</b> drag corners in the preview on the left. The ring on the wall follows your cursor. Hold <kbd>⇧</kbd> while dragging for fine control. Drag inside a surface to move it. With snapping on (<kbd>M</kbd>), a point you drag pulls onto any other surface's point it comes near; hold <kbd>⌥</kbd> to drag freely.</p>
       <p><b>Odd shapes:</b> double-click any edge of the selected surface to add a point, drag the diamond points to trace the shape, <kbd>⌥</kbd>-click one to remove it. Use the round corners first to get the perspective right.</p>
       <p><b>Keys:</b> <kbd>B</kbd> ball mode, <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> roll it · <kbd>N</kbd> new surface · <kbd>1</kbd>–<kbd>9</kbd> select · <kbd>Tab</kbd> next corner · arrows nudge 1px on the projector (<kbd>⇧</kbd> ×10, <kbd>⌥</kbd> whole surface) · <kbd>⌫</kbd> delete · <kbd>⌘Z</kbd> undo.</p>
       <p><b>OBS:</b> click Start Virtual Camera in OBS, then <i>+ Camera / OBS</i>. Point several surfaces at it and crop each to a different part of the scene.</p>
@@ -218,7 +219,7 @@ function load(){
 let state = load() || defaults();
 const hooks = {}; // filled in by game modules: key, keyup, blur, step, draw, surface
 let selId = state.surfaces[0] ? state.surfaces[0].id : null;
-let selCorner = 0, selMask = -1, hover = null;
+let selCorner = 0, selMask = -1, hover = null, snapHit = null;
 const curSurf = () => state.surfaces.find(s => s.id === selId) || null;
 
 let saveT = 0;
@@ -469,12 +470,13 @@ $('#eDel').addEventListener('click', () => { if (selId) deleteSurface(selId); })
 
 /* ---------- view + layout ---------- */
 function syncView(){
-  $('#optGrid').checked = !!state.grid; $('#optGuides').checked = !!state.guides;
+  $('#optGrid').checked = !!state.grid; $('#optGuides').checked = !!state.guides; $('#optSnap').checked = !!state.snap;
   const m = state.margin ?? 30; $('#optMargin').value = m; $('#oMargin').textContent = m + '%';
 }
 $('#optMargin').addEventListener('input', e => { state.margin = +e.target.value; $('#oMargin').textContent = state.margin + '%'; save(); });
 $('#optGrid').addEventListener('change', e => { state.grid = e.target.checked; save(); });
 $('#optGuides').addEventListener('change', e => { state.guides = e.target.checked; save(); });
+$('#optSnap').addEventListener('change', e => { state.snap = e.target.checked; save(); e.target.blur(); });
 $('#btnUndo').addEventListener('click', doUndo);
 $('#btnExport').addEventListener('click', () => {
   const blob = new Blob([JSON.stringify(state, null, 2)], {type:'application/json'});
@@ -579,7 +581,18 @@ function glSize(){
 
 /* ---------- pointer editing in the preview ---------- */
 let drag = null;
-const HIT = 14;
+const HIT = 14, SNAP = 16; // px in the preview
+// magnet: the nearest corner or shape point of any OTHER surface within SNAP px, or null
+function snapTarget(s, p, W, H){
+  let best = null, bd = SNAP;
+  for (const o of state.surfaces) {
+    if (o === s) continue;
+    const pts = o.mask ? o.pts.concat(shapeScr(o)) : o.pts;
+    for (const q of pts) { const d = Math.hypot((q[0]-p[0])*W, (q[1]-p[1])*H); if (d < bd) { bd = d; best = q.slice(); } }
+  }
+  return best;
+}
+const snapping = e => state.snap && !e.altKey;
 function local(e){ const r = ov.getBoundingClientRect(); return [e.clientX - r.left - Mx, e.clientY - r.top - My]; }
 ov.addEventListener('pointerdown', e => {
   const [x, y] = local(e), W = view.w, H = view.h, sel = curSurf();
@@ -620,11 +633,18 @@ ov.addEventListener('pointermove', e => {
   }
   const k = e.shiftKey ? 0.2 : 1;
   const dx = (e.clientX - drag.x) / W * k, dy = (e.clientY - drag.y) / H * k;
+  snapHit = null;
   if (drag.m != null) {
-    const p = [drag.origScr[0] + dx, drag.origScr[1] + dy], q = scrToUV(drag.s, p[0], p[1]);
+    let p = [drag.origScr[0] + dx, drag.origScr[1] + dy];
+    const t = snapping(e) && snapTarget(drag.s, p, W, H); if (t) { p = t; snapHit = t; }
+    const q = scrToUV(drag.s, p[0], p[1]);
     if (q) drag.s.mask[drag.m] = q; hover = p; return;
   }
-  if (drag.i >= 0) { drag.s.pts[drag.i] = clampPt([drag.orig[drag.i][0] + dx, drag.orig[drag.i][1] + dy]); hover = drag.s.pts[drag.i].slice(); }
+  if (drag.i >= 0) {
+    let p = clampPt([drag.orig[drag.i][0] + dx, drag.orig[drag.i][1] + dy]);
+    const t = snapping(e) && snapTarget(drag.s, p, W, H); if (t) { p = t; snapHit = t; }
+    drag.s.pts[drag.i] = p; hover = p.slice();
+  }
   else {
     // move the whole surface, but stop when any corner reaches the edge of the margin
     const mx = F, my = F;
@@ -632,10 +652,16 @@ ov.addEventListener('pointermove', e => {
     const cdx = Math.min(1 + mx - Math.max(...xs), Math.max(-mx - Math.min(...xs), dx));
     const cdy = Math.min(1 + my - Math.max(...ys), Math.max(-my - Math.min(...ys), dy));
     drag.s.pts = drag.orig.map(p => [p[0] + cdx, p[1] + cdy]);
+    // moving the whole surface: whichever of its corners is closest to another surface's point pulls it in
+    if (snapping(e)) {
+      let best = null, bd = Infinity;
+      for (const c of drag.s.pts) { const t = snapTarget(drag.s, c, W, H); if (t) { const d = Math.hypot((t[0]-c[0])*W, (t[1]-c[1])*H); if (d < bd) { bd = d; best = [t[0]-c[0], t[1]-c[1], t]; } } }
+      if (best) { drag.s.pts = drag.s.pts.map(p => [p[0] + best[0], p[1] + best[1]]); snapHit = best[2]; }
+    }
   }
 });
 ov.addEventListener('pointerleave', () => { if (!drag) { hover = null; $('#hoverInfo').textContent = ''; } });
-const endDrag = () => { if (drag) { const wasMask = drag.m != null; drag = null; save(); if (wasMask) renderEditor(); } };
+const endDrag = () => { snapHit = null; if (drag) { const wasMask = drag.m != null; drag = null; save(); if (wasMask) renderEditor(); } };
 ov.addEventListener('dblclick', e => {
   const s = curSurf(); if (!s) return;
   const [x, y] = local(e), W = view.w, H = view.h;
@@ -672,6 +698,7 @@ function onKey(e){
   else if (lk === 'f' && !outOpen()) toast('Open the projector window first, then press F inside it');
   else if (lk === 'f') toast('Click the projector window, then press F there');
   else if (lk === 'n') addSurface();
+  else if (lk === 'm') { state.snap = !state.snap; syncView(); save(); toast(state.snap ? 'Snapping on: points pull onto other surfaces\' points (hold ⌥ to drag freely)' : 'Snapping off'); }
   else if (k === 'Tab' && s) {
     e.preventDefault();
     if (s.mask && selMask >= 0) selMask = (selMask + (e.shiftKey ? s.mask.length - 1 : 1)) % s.mask.length;
@@ -1005,6 +1032,11 @@ function drawGuides(ctx, W, H, u, showCursor){
       });
     }
   }
+  if (snapHit) {
+    const x = snapHit[0]*W, y = snapHit[1]*H;
+    ctx.lineWidth = 4*u; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.beginPath(); ctx.arc(x, y, 14*u, 0, Math.PI*2); ctx.stroke();
+    ctx.lineWidth = 2.5*u; ctx.strokeStyle = '#7ee8fa'; ctx.stroke();
+  }
   if (showCursor && hover) {
     const x = hover[0]*W, y = hover[1]*H, r = 16*u;
     ctx.lineWidth = 2*u;
@@ -1107,7 +1139,7 @@ renderLists(); renderEditor(); syncView(); syncBall(); layout();
 schedule(true);
 function addCanvasSource(name, el){ const src = {name, kind:'canvas', el, dirty:true}; src.id = 'cv_' + uid(); src.tex = newTex(); sources.set(src.id, src); return src; }
 // everything a game module (stickfight.js) needs from the mapper
-window.__wm = { get state(){ return state; }, sources, get out(){ return out; }, ball, hooks, save, toast, addCanvasSource, setBall,
+window.__wm = { get state(){ return state; }, get view(){ return {view, Mx, My}; }, sources, get out(){ return out; }, ball, hooks, save, toast, addCanvasSource, setBall,
   geo:{sq2quad, inv3, toUV, uvToScr, shapeScr, ptInPoly, segDist, centroid, jac, inv2, mul, validCell, polyDist} };
 })();
 </script>
