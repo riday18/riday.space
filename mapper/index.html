@@ -94,7 +94,7 @@ kbd{display:inline-block;min-width:17px;padding:0 4px;border:1px solid #3a4050;b
       <div class="row">
         <button id="addCap" title="Any app window or screen">+ App window</button>
         <button id="addCam" title="Webcam or OBS Virtual Camera">+ Camera / OBS</button>
-        <label class="btn" title="Or drop files anywhere">+ Image / video<input id="addFile" type="file" accept="image/*,video/*" multiple hidden></label>
+        <label class="btn" title="Or drop files anywhere">+ Image / video<input id="addFile" type="file" accept="image/*,video/*,.mkv,.mov,.m4v,.srt,.vtt" multiple hidden></label>
       </div>
       <div id="camPick" class="row" hidden>
         <select id="camSel"></select>
@@ -109,6 +109,23 @@ kbd{display:inline-block;min-width:17px;padding:0 4px;border:1px solid #3a4050;b
       <div id="editor" hidden>
         <div class="field"><label for="eName">Name</label><input id="eName" type="text"></div>
         <div class="field"><label for="eSrc">Shows</label><select id="eSrc"></select></div>
+        <div class="field"><label for="eFit" title="How the picture sits on this surface (V cycles)">Video shape</label><select id="eFit"><option value="stretch">Stretch to the surface</option><option value="fit">Fit: whole picture, black around it</option><option value="fill">Fill: cover the surface, crop the edges</option></select></div>
+        <div id="ePlay" hidden>
+          <div class="sub">Playback <span id="pName" style="color:var(--mute)"></span></div>
+          <div class="row" style="align-items:center">
+            <button id="pPlay" title="Play / pause (Space)" style="min-width:64px">Pause</button>
+            <button id="pBack" title="Back 10 s">−10 s</button><button id="pFwd" title="Forward 10 s">+10 s</button>
+            <button id="pSound" title="Sound on/off">Sound off</button>
+          </div>
+          <div class="sl"><span id="pTime">0:00</span><input type="range" id="pSeek" min="0" max="1000" step="1" value="0"><output id="pDur">0:00</output></div>
+          <div class="field"><label for="pSpeed">Speed</label><select id="pSpeed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1">1× (normal)</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option></select></div>
+          <div class="sl"><span>Volume</span><input type="range" id="pVol" min="0" max="100" step="1"><output id="oVol"></output></div>
+          <label class="chk"><input type="checkbox" id="pLoop"> Loop</label>
+          <div class="sub">Subtitles <span id="pSubInfo" style="color:var(--mute)"></span></div>
+          <div class="row"><label class="btn" for="pSubFile" title=".srt or .vtt, or drop one on the page">Add subtitles</label><input id="pSubFile" type="file" accept=".srt,.vtt,text/vtt" hidden><button id="pSubOff">Remove</button></div>
+          <div class="sl"><span title="Move subtitles earlier (−) or later (+) to sync them">Delay</span><input type="range" id="pSubDelay" min="-10" max="10" step="0.1"><output id="oSubDelay"></output></div>
+          <div class="sl"><span>Text size</span><input type="range" id="pSubSize" min="2" max="12" step="0.5"><output id="oSubSize"></output></div>
+        </div>
         <div class="field"><label for="eCw" title="Press G, then measure one square of the grid on the real wall">Grid square</label><div class="pair"><input id="eCw" type="number" min="0" step="0.5" placeholder="width"><span>×</span><input id="eCh" type="number" min="0" step="0.5" placeholder="height"><span>cm</span></div></div>
         <p class="help" style="margin:-3px 0 4px">Real size of one test-grid square on this wall (press <kbd>G</kbd> and measure). Width runs along the surface's top edge. Used by ball mode.</p>
         <div class="sub">Shape <span id="eShapeInfo"></span></div>
@@ -167,6 +184,7 @@ kbd{display:inline-block;min-width:17px;padding:0 4px;border:1px solid #3a4050;b
     <section class="help">
       <p><b>Editing:</b> drag corners in the preview on the left. The ring on the wall follows your cursor. Hold <kbd>⇧</kbd> while dragging for fine control. Drag inside a surface to move it. With snapping on (<kbd>M</kbd>), a point you drag pulls onto any other surface's point it comes near; hold <kbd>⌥</kbd> to drag freely.</p>
       <p><b>Odd shapes:</b> double-click any edge of the selected surface to add a point, drag the diamond points to trace the shape, <kbd>⌥</kbd>-click one to remove it. Use the round corners first to get the perspective right.</p>
+      <p><b>Video:</b> drop .mp4 / .mov / .mkv files (and .srt / .vtt subtitles) anywhere on the page. <kbd>Space</kbd> play/pause, <kbd>V</kbd> cycles Stretch / Fit / Fill for the selected surface; speed, seeking and subtitle sync are under the surface's Playback.</p>
       <p><b>Keys:</b> <kbd>B</kbd> ball mode, <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> roll it · <kbd>N</kbd> new surface · <kbd>1</kbd>–<kbd>9</kbd> select · <kbd>Tab</kbd> next corner · arrows nudge 1px on the projector (<kbd>⇧</kbd> ×10, <kbd>⌥</kbd> whole surface) · <kbd>⌫</kbd> delete · <kbd>⌘Z</kbd> undo.</p>
       <p><b>OBS:</b> click Start Virtual Camera in OBS, then <i>+ Camera / OBS</i>. Point several surfaces at it and crop each to a different part of the scene.</p>
       <p>Don't capture the projector window itself, or you'll get an infinite mirror.</p>
@@ -197,7 +215,7 @@ function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add
 
 /* ---------- state ---------- */
 function uid(){ return Math.random().toString(36).slice(2,9); }
-function mk(name, pts, ti){ return {id:uid(), name, pts, src:'grid', srcName:'', crop:[0,0,0,0], feather:0, bright:100, opacity:100, tint:ti % TINTS.length, mask:null, cell:null}; }
+function mk(name, pts, ti){ return {id:uid(), name, pts, src:'grid', srcName:'', crop:[0,0,0,0], feather:0, bright:100, opacity:100, tint:ti % TINTS.length, mask:null, cell:null, fit:'stretch'}; }
 const BALL = {on:false, dir:'wall', bg:'content', rcm:6, vcm:90, gap:16, bounce:55, color:'#ffffff', trail:true};
 function defaults(){ return { ball:Object.assign({}, BALL), surfaces:[
   mk('Left wall',  [[.05,.16],[.32,.21],[.32,.79],[.05,.84]], 0),
@@ -304,12 +322,114 @@ function removeSource(id){
   gl.deleteTexture(s.tex); sources.delete(id); changed();
 }
 function mkVideo(){ const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.autoplay = true; v.addEventListener('loadedmetadata', () => renderLists()); return v; }
+const VIDEO_EXT = /\.(mp4|m4v|mov|mkv|webm|ogv|avi)$/i, SUB_EXT = /\.(srt|vtt)$/i;
 function addFileSource(f){
+  if (SUB_EXT.test(f.name)) return addSubsFile(f);
   const url = URL.createObjectURL(f);
-  if (f.type.startsWith('video/')) { const v = mkVideo(); v.loop = true; v.src = url; v.play().catch(() => {}); addSource({name:f.name, kind:'video', el:v, url}); }
+  if (f.type.startsWith('video/') || VIDEO_EXT.test(f.name)) {
+    const v = mkVideo(); v.loop = true;
+    const src = {name:f.name, kind:'video', el:v, url, subs:null, subName:'', subDelay:0, subSize:5};
+    v.addEventListener('error', () => {
+      src.ended = true; renderLists();
+      toast(`Chrome can't play “${f.name}”. The container is fine but the codec inside isn't supported (common in MKV/MOV: HEVC 10-bit, ProRes, AC3/DTS audio). Re-export or remux it as MP4 (H.264 + AAC).`);
+    });
+    v.src = url; v.play().catch(() => {}); addSource(src);
+  }
   else if (f.type.startsWith('image/')) { const img = new Image(); const src = {name:f.name, kind:'image', el:img, url, dirty:false}; img.onload = () => { src.dirty = true; renderLists(); }; img.src = url; addSource(src); }
   else toast(`Can't use ${f.name}: not an image or video`);
 }
+/* ---------- playback + subtitles for video files ---------- */
+function parseSubs(text){
+  text = text.replace(/^\uFEFF/, '').replace(/\r/g, '');
+  const t = x => { const m = x && x.match(/(?:(\d+):)?(\d{1,2}):(\d{2})[,.](\d{1,3})/); return m ? (+(m[1] || 0)) * 3600 + (+m[2]) * 60 + (+m[3]) + (+m[4].padEnd(3, '0')) / 1000 : null; };
+  const cues = [];
+  for (const block of text.split(/\n\s*\n/)) {
+    const lines = block.split('\n'), i = lines.findIndex(l => l.includes('-->'));
+    if (i < 0) continue;
+    const [a, b] = lines[i].split('-->'), start = t(a), end = t(b);
+    const body = lines.slice(i + 1).join('\n').replace(/<[^>]+>/g, '').replace(/\{\\[^}]*\}/g, '').trim();
+    if (start != null && end != null && body) cues.push({start, end, text:body});
+  }
+  return cues.sort((x, y) => x.start - y.start);
+}
+// the video a playback action should act on: the selected surface's, else the only/first video
+function curVideo(){
+  const s = curSurf(), src = s && sources.get(s.src);
+  if (src && src.kind === 'video') return src;
+  return [...sources.values()].find(x => x.kind === 'video') || null;
+}
+async function addSubsFile(f){
+  const v = curVideo(); if (!v) return toast('Add a video first, then its subtitles');
+  const cues = parseSubs(await f.text());
+  if (!cues.length) return toast(`No subtitles found in ${f.name} (needs .srt or .vtt)`);
+  v.subs = cues; v.subName = f.name; renderPlayback();
+  toast(`${cues.length} subtitles from ${f.name} on “${v.name}”`);
+}
+const fmtT = x => { x = Math.max(0, x || 0); const h = Math.floor(x / 3600), m = Math.floor(x / 60) % 60, s2 = Math.floor(x % 60); return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s2).padStart(2, '0'); };
+// draw the frame plus the current subtitle into a canvas, which then goes onto the wall instead of the bare video
+function composeSubs(src){
+  const v = src.el, W = v.videoWidth, H = v.videoHeight; if (!W) return null;
+  if (!src.cv) { src.cv = document.createElement('canvas'); src.cx = src.cv.getContext('2d'); }
+  const sc = Math.min(1, 1920 / W), cw = Math.round(W * sc), ch = Math.round(H * sc);
+  if (src.cv.width !== cw || src.cv.height !== ch) { src.cv.width = cw; src.cv.height = ch; }
+  const c = src.cx; c.drawImage(v, 0, 0, cw, ch);
+  const now = v.currentTime - src.subDelay;
+  const cue = src.subs.find(q => now >= q.start && now <= q.end);
+  if (cue) {
+    const fs = Math.round(ch * src.subSize / 100), lh = fs * 1.2;
+    c.font = `600 ${fs}px Inter, -apple-system, system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+    c.lineJoin = 'round'; c.lineWidth = Math.max(2, fs * 0.16); c.strokeStyle = 'rgba(0,0,0,.92)'; c.fillStyle = '#fff';
+    // wrap long lines to 90% of the width
+    const lines = [];
+    for (const raw of cue.text.split('\n')) {
+      let line = '';
+      for (const w of raw.split(' ')) { const tryL = line ? line + ' ' + w : w; if (c.measureText(tryL).width > cw * 0.9 && line) { lines.push(line); line = w; } else line = tryL; }
+      lines.push(line);
+    }
+    let y = ch - ch * 0.06 - (lines.length - 1) * lh;
+    for (const l of lines) { c.strokeText(l, cw / 2, y); c.fillText(l, cw / 2, y); y += lh; }
+  }
+  return src.cv;
+}
+function renderPlayback(){
+  const s = curSurf(), src = s && sources.get(s.src), box = $('#ePlay');
+  const on = !!(src && src.kind === 'video'); box.hidden = !on; if (!on) return;
+  const v = src.el;
+  $('#pName').textContent = '· ' + src.name;
+  $('#pPlay').textContent = v.paused ? 'Play' : 'Pause';
+  $('#pSound').textContent = v.muted ? 'Sound off' : 'Sound on';
+  $('#pSpeed').value = String(v.playbackRate);
+  $('#pVol').value = Math.round(v.volume * 100); $('#oVol').textContent = Math.round(v.volume * 100) + '%';
+  $('#pLoop').checked = v.loop;
+  $('#pSubInfo').textContent = src.subs ? `· ${src.subName} (${src.subs.length})` : '· none';
+  $('#pSubOff').disabled = !src.subs;
+  $('#pSubDelay').value = src.subDelay; $('#oSubDelay').textContent = (src.subDelay > 0 ? '+' : '') + src.subDelay.toFixed(1) + ' s';
+  $('#pSubSize').value = src.subSize; $('#oSubSize').textContent = src.subSize + '%';
+  tickPlayback();
+}
+function tickPlayback(){
+  const v = curVideo(); if (!v || $('#ePlay').hidden) return;
+  const e = v.el, d = e.duration;
+  if (document.activeElement !== $('#pSeek')) $('#pSeek').value = d ? Math.round(e.currentTime / d * 1000) : 0;
+  $('#pTime').textContent = fmtT(e.currentTime); $('#pDur').textContent = isFinite(d) ? fmtT(d) : '–';
+  $('#pPlay').textContent = e.paused ? 'Play' : 'Pause';
+}
+setInterval(tickPlayback, 250);
+function togglePlay(){ const v = curVideo(); if (!v) return false; const e = v.el; if (e.paused) e.play().catch(() => {}); else e.pause(); renderPlayback(); toast(e.paused ? `Paused “${v.name}”` : `Playing “${v.name}”`); return true; }
+$('#pPlay').addEventListener('click', e => { togglePlay(); e.target.blur(); });
+$('#pBack').addEventListener('click', e => { const v = curVideo(); if (v) v.el.currentTime = Math.max(0, v.el.currentTime - 10); e.target.blur(); });
+$('#pFwd').addEventListener('click', e => { const v = curVideo(); if (v) v.el.currentTime = Math.min(v.el.duration || 0, v.el.currentTime + 10); e.target.blur(); });
+$('#pSound').addEventListener('click', e => { const v = curVideo(); if (v) { v.el.muted = !v.el.muted; renderPlayback(); renderLists(); } e.target.blur(); });
+$('#pSeek').addEventListener('input', e => { const v = curVideo(); if (v && v.el.duration) v.el.currentTime = e.target.value / 1000 * v.el.duration; });
+$('#pSeek').addEventListener('change', e => e.target.blur());
+$('#pSpeed').addEventListener('change', e => { const v = curVideo(); if (v) { v.el.playbackRate = +e.target.value; v.el.preservesPitch = true; toast(`Speed ${e.target.value}×`); } e.target.blur(); });
+$('#pVol').addEventListener('input', e => { const v = curVideo(); if (v) { v.el.volume = e.target.value / 100; if (v.el.volume > 0) v.el.muted = false; renderPlayback(); } });
+$('#pLoop').addEventListener('change', e => { const v = curVideo(); if (v) v.el.loop = e.target.checked; e.target.blur(); });
+$('#pSubFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) addSubsFile(f); e.target.value = ''; });
+$('#pSubOff').addEventListener('click', e => { const v = curVideo(); if (v) { v.subs = null; v.subName = ''; renderPlayback(); } e.target.blur(); });
+$('#pSubDelay').addEventListener('input', e => { const v = curVideo(); if (v) { v.subDelay = +e.target.value; renderPlayback(); } });
+$('#pSubSize').addEventListener('input', e => { const v = curVideo(); if (v) { v.subSize = +e.target.value; renderPlayback(); } });
+
 let capN = 0;
 function addStream(st, kind, fallback){
   const tr = st.getVideoTracks()[0];
@@ -421,6 +541,8 @@ function renderEditor(){
   for (const src of sources.values()) { const o = document.createElement('option'); o.value = src.id; o.textContent = src.name; sel.appendChild(o); }
   if (!sources.has(s.src)) { const o = document.createElement('option'); o.value = s.src; o.textContent = `Missing: ${s.srcName || 'source'} (re-add it)`; sel.appendChild(o); }
   sel.value = s.src;
+  $('#eFit').value = s.fit || 'stretch';
+  renderPlayback();
   const c = validCell(s.cell) ? s.cell : null;
   if (document.activeElement !== $('#eCw')) $('#eCw').value = c ? c[0] : '';
   if (document.activeElement !== $('#eCh')) $('#eCh').value = c ? c[1] : '';
@@ -442,6 +564,9 @@ $('#eSrc').addEventListener('change', e => {
   s.src = e.target.value; const src = sources.get(s.src);
   s.srcName = src && src.kind !== 'grid' && src.kind !== 'black' ? src.name : ''; changed();
 });
+$('#eFit').addEventListener('change', e => { const s = curSurf(); if (!s) return; pushUndo(); s.fit = e.target.value; changed(); e.target.blur(); });
+const FIT_NAMES = {stretch:'Stretch to the surface', fit:'Fit: whole picture, black around it', fill:'Fill: cover the surface, crop the edges'};
+function cycleFit(){ const s = curSurf(); if (!s) return; pushUndo(); const o = ['stretch', 'fit', 'fill']; s.fit = o[(o.indexOf(s.fit || 'stretch') + 1) % 3]; changed(); toast(`${s.name}: ${FIT_NAMES[s.fit]}`); }
 $('#eReset').addEventListener('click', () => { const s = curSurf(); if (!s) return; pushUndo(); s.pts = [[.35,.3],[.65,.3],[.65,.7],[.35,.7]]; changed(); });
 $('#eRot').addEventListener('click', () => {
   // reorder the corners so the content turns 90° clockwise in place; remap the outline so it stays put
@@ -698,6 +823,8 @@ function onKey(e){
   else if (lk === 'f' && !outOpen()) toast('Open the projector window first, then press F inside it');
   else if (lk === 'f') toast('Click the projector window, then press F there');
   else if (lk === 'n') addSurface();
+  else if (k === ' ') { if (curVideo()) { e.preventDefault(); togglePlay(); } }
+  else if (lk === 'v') cycleFit();
   else if (lk === 'm') { state.snap = !state.snap; syncView(); save(); toast(state.snap ? 'Snapping on: points pull onto other surfaces\' points (hold ⌥ to drag freely)' : 'Snapping off'); }
   else if (k === 'Tab' && s) {
     e.preventDefault();
@@ -919,7 +1046,7 @@ const VS = `#version 300 es
 in vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }`;
 const FS = `#version 300 es
 precision highp float;
-uniform mat3 uH; uniform vec2 uRes; uniform sampler2D uTex; uniform vec4 uCrop; uniform int uMode;
+uniform mat3 uH; uniform vec2 uRes; uniform sampler2D uTex; uniform vec4 uCrop; uniform int uMode; uniform vec4 uFit; uniform int uFitOn;
 uniform float uFeather, uBright, uOpacity, uGridOver; uniform vec3 uTint;
 out vec4 o;
 float lines(vec2 uv, float n, float w){
@@ -949,11 +1076,15 @@ void main(){
   vec2 uv = q.xy / q.z;
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) discard;
   vec3 c;
-  if (uMode == 0) c = texture(uTex, uCrop.xy + uv * uCrop.zw).rgb;
+  // where the picture sits inside the surface (whole surface unless Fit/Fill is on)
+  vec2 t = (uv - uFit.xy) / uFit.zw;
+  bool outPic = uFitOn == 1 && (t.x < 0.0 || t.y < 0.0 || t.x > 1.0 || t.y > 1.0);
+  if (uMode == 0) c = outPic ? vec3(0.0) : texture(uTex, uCrop.xy + clamp(t, 0.0, 1.0) * uCrop.zw).rgb;
   else if (uMode == 1) c = grid(uv);
   else c = vec3(0.0);
   if (uGridOver > 0.5 && uMode != 1) c = mix(c, vec3(1.0), max(lines(uv, 8.0, 1.0), lines(uv, 2.0, 2.0)) * 0.8);
   float e = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
+  if (uFitOn == 1 && uMode == 0) e = min(e, min(min(t.x, 1.0 - t.x) * uFit.z, min(t.y, 1.0 - t.y) * uFit.w));
   float a = uFeather > 0.0 ? smoothstep(0.0, uFeather, e) : 1.0;
   o = vec4(c * uBright, a * uOpacity);
 }`;
@@ -961,7 +1092,7 @@ function sh(type, src){ const s = gl.createShader(type); gl.shaderSource(s, src)
 const prog = gl.createProgram();
 gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
 gl.linkProgram(prog); if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
-const U = {}; ['uH','uRes','uTex','uCrop','uMode','uFeather','uBright','uOpacity','uGridOver','uTint'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
+const U = {}; ['uH','uRes','uTex','uCrop','uMode','uFeather','uBright','uOpacity','uGridOver','uTint','uFit','uFitOn'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
 const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
 const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb);
 gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
@@ -991,6 +1122,68 @@ function stencilShape(s){
   return true;
 }
 function upload(tex, el){ gl.bindTexture(gl.TEXTURE_2D, tex); try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, el); return true; } catch(e) { return false; } }
+function srcSize(src){
+  const e = src && src.el; if (!e) return null;
+  const w = e.videoWidth || e.naturalWidth || e.width, h = e.videoHeight || e.naturalHeight || e.height;
+  return w && h ? [w, h] : null;
+}
+// real width/height of the surface's full square, in cm from its grid squares, else estimated from the projector
+function realSize(s){
+  if (validCell(s.cell)) return [8 * s.cell[0], 8 * s.cell[1]];
+  const P = s.pts.map(p => [p[0] * state.outW, p[1] * state.outH]), d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  return [(d(P[0], P[1]) + d(P[3], P[2])) / 2, (d(P[0], P[3]) + d(P[1], P[2])) / 2];
+}
+const fitCache = new Map();
+function fitRectFor(s, src){
+  const sz = srcSize(src); if (!sz) return null;
+  const cr = cropRect(s.crop), aspect = (sz[0] * cr[2]) / (sz[1] * cr[3]);
+  const sig = JSON.stringify([s.pts, s.mask, s.cell, s.crop, s.fit, sz, state.outW, state.outH]);
+  const hit = fitCache.get(s.id); if (hit && hit.sig === sig) return hit.rect;
+  const rect = computeFit(s, aspect, s.fit);
+  fitCache.set(s.id, {sig, rect}); return rect;
+}
+function computeFit(s, aspect, how){
+  const [Wc, Hc] = realSize(s), Hm = sq2quad(s.pts), N = 180;
+  const nx = Math.max(8, Math.round(N * Wc / Math.max(Wc, Hc))), ny = Math.max(8, Math.round(N * Hc / Math.max(Wc, Hc)));
+  // which grid cells are lit: inside the shape and inside the projector frame
+  const ok = new Uint8Array(nx * ny); let u0 = 1, u1 = 0, v0 = 1, v1 = 0, any = 0;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const u = (i + .5) / nx, v = (j + .5) / ny;
+    if (s.mask && !ptInPoly(s.mask, u, v)) continue;
+    const p = uvToScr(Hm, u, v); if (!(p[0] >= 0 && p[0] <= 1 && p[1] >= 0 && p[1] <= 1)) continue;
+    ok[j * nx + i] = 1; any++;
+    u0 = Math.min(u0, i / nx); u1 = Math.max(u1, (i + 1) / nx); v0 = Math.min(v0, j / ny); v1 = Math.max(v1, (j + 1) / ny);
+  }
+  if (!any) return [0, 0, 1, 1];
+  const toUV = (x, y, w, h) => [x / Wc, y / Hc, w / Wc, h / Hc];
+  if (how === 'fill') {
+    // smallest picture-shaped rectangle covering the lit area, centred on it
+    const bw = (u1 - u0) * Wc, bh = (v1 - v0) * Hc, cx = (u0 + u1) / 2 * Wc, cy = (v0 + v1) / 2 * Hc;
+    const w = bw / bh > aspect ? bw : bh * aspect, h = w / aspect;
+    return toUV(cx - w / 2, cy - h / 2, w, h);
+  }
+  // fit: binary-search the biggest picture-shaped rectangle that sits entirely on lit cells
+  const S = new Int32Array((nx + 1) * (ny + 1));
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) S[(j + 1) * (nx + 1) + i + 1] = ok[j * nx + i] + S[j * (nx + 1) + i + 1] + S[(j + 1) * (nx + 1) + i] - S[j * (nx + 1) + i];
+  const cw = Wc / nx, ch = Hc / ny;
+  const ccx = (u0 + u1) / 2 * nx, ccy = (v0 + v1) / 2 * ny;
+  const place = W => { // best spot (closest to the lit area's middle) for a picture W cm wide, or null
+    const wc = Math.ceil(W / cw), hc = Math.ceil(W / aspect / ch); if (wc > nx || hc > ny) return null;
+    let best = null, bd = Infinity;
+    for (let j = 0; j + hc <= ny; j++) for (let i = 0; i + wc <= nx; i++) {
+      const sum = S[(j + hc) * (nx + 1) + i + wc] - S[j * (nx + 1) + i + wc] - S[(j + hc) * (nx + 1) + i] + S[j * (nx + 1) + i];
+      if (sum !== wc * hc) continue;
+      const d = (i + wc / 2 - ccx) ** 2 + (j + hc / 2 - ccy) ** 2; if (d < bd) { bd = d; best = [i, j]; }
+    }
+    return best;
+  };
+  let lo = 0, hi = Math.min(Wc, Hc * aspect), spot = null;
+  for (let k = 0; k < 22; k++) { const mid = (lo + hi) / 2, p = place(mid); if (p) { lo = mid; spot = p; } else hi = mid; }
+  if (!spot || lo <= 0) return [0, 0, 1, 1];
+  const w = lo, h = lo / aspect, wc = Math.ceil(w / cw), hc = Math.ceil(h / ch);
+  // centre the exact rectangle inside the cells it occupies
+  return toUV(spot[0] * cw + (wc * cw - w) / 2, spot[1] * ch + (hc * ch - h) / 2, w, h);
+}
 function cropRect(c){ const l = c[0]/100, t = c[1]/100, r = c[2]/100, b = c[3]/100; return [Math.min(l, .99), Math.min(t, .99), Math.max(.01, 1-l-r), Math.max(.01, 1-t-b)]; }
 
 /* ---------- overlay: drawn on the preview always, on the wall only when guides are on ---------- */
@@ -1024,6 +1217,12 @@ function drawGuides(ctx, W, H, u, showCursor){
         ctx.fillStyle = on ? col : '#fff'; ctx.fill();
         ctx.lineWidth = 2*u; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.stroke();
       });
+      const fsrc = sources.get(s.src), fr = s.fit && s.fit !== 'stretch' && fsrc && fsrc.ready ? fitRectFor(s, fsrc) : null;
+      if (fr) {
+        const Hm = sq2quad(s.pts), R = [[fr[0], fr[1]], [fr[0] + fr[2], fr[1]], [fr[0] + fr[2], fr[1] + fr[3]], [fr[0], fr[1] + fr[3]]].map(q => { const p = uvToScr(Hm, q[0], q[1]); return [p[0]*W, p[1]*H]; });
+        ctx.beginPath(); R.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath();
+        ctx.lineWidth = 1.5*u; ctx.strokeStyle = '#7ee8fa'; ctx.setLineDash([5*u, 4*u]); ctx.stroke(); ctx.setLineDash([]);
+      }
       if (s.mask) P.forEach((p, i) => {
         const on = i === selMask, r = (on ? 8 : 6) * u;
         ctx.beginPath(); ctx.moveTo(p[0], p[1]-r); ctx.lineTo(p[0]+r, p[1]); ctx.lineTo(p[0], p[1]+r); ctx.lineTo(p[0]-r, p[1]); ctx.closePath();
@@ -1072,7 +1271,10 @@ function frame(){
     if (!s.tex || !s.el) continue;
     if (s.kind === 'image') { if (s.dirty && upload(s.tex, s.el)) { s.dirty = false; s.ready = true; } }
     else if (s.kind === 'canvas') { if (s.dirty && upload(s.tex, s.el)) { s.dirty = false; s.ready = true; } }
-    else if (s.el.readyState >= 2 && s.el.videoWidth) { if (upload(s.tex, s.el)) s.ready = true; }
+    else if (s.el.readyState >= 2 && s.el.videoWidth) {
+      const frame = s.kind === 'video' && s.subs && s.subs.length ? composeSubs(s) : s.el;
+      if (frame && upload(s.tex, frame)) s.ready = true;
+    }
   }
   stepBall();
 
@@ -1095,6 +1297,8 @@ function frame(){
     else if (src && src.kind !== 'grid' && src.ready) { mode = 0; gl.bindTexture(gl.TEXTURE_2D, src.tex); }
     gl.uniform1i(U.uMode, mode);
     gl.uniform4fv(U.uCrop, cropRect(s.crop));
+    const fr = mode === 0 && s.fit && s.fit !== 'stretch' ? fitRectFor(s, src) : null;
+    gl.uniform1i(U.uFitOn, fr ? 1 : 0); gl.uniform4fv(U.uFit, fr || [0, 0, 1, 1]);
     gl.uniform3fv(U.uTint, TINTS[s.tint]);
     gl.uniform1f(U.uFeather, s.feather / 100);
     gl.uniform1f(U.uBright, s.bright / 100 * (bbg === 'dim' ? 0.3 : 1));
