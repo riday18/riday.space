@@ -203,7 +203,7 @@ function place() {
   const n = inp[wi].length, spans = w.children;
   let x, y = w.offsetTop;
   if (n === 0) x = w.offsetLeft;
-  else { const s = spans[Math.min(n, spans.length) - 1]; x = w.offsetLeft + s.offsetLeft + s.offsetWidth; }
+  else { const s = spans[Math.min(n, spans.length) - 1]; x = s.offsetLeft + s.offsetWidth; }  // letters measure from the text box, not from their word
   const lh = w.offsetHeight;
   caret.style.left = (x - 1) + 'px';
   caret.style.top = (y + lh * .12) + 'px';
