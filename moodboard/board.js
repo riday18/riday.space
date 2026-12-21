@@ -79,7 +79,7 @@ function viewChanged() { clearTimeout(viewT); viewT = setTimeout(() => { if (boa
 const byId = id => board.nodes.find(n => n.id === id);
 /* on riday.space, account.js runs first and provides sign-in and storage; as a Claude artifact, Claude does */
 const SITE = window.MOODBOARD || null, FILES = SITE ? SITE.files : '/_blob/';
-const mediaUrl = n => n.asset ? FILES + n.asset : (n.local || '');
+const mediaUrl = n => n.asset ? FILES + n.asset : (n.local || safeUrl(n.src));
 const safeUrl = u => /^https?:\/\//i.test(u || '') ? u : '';
 const domainOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
 
@@ -158,6 +158,7 @@ function renderBody(n, rec) {
     case 'image':
       body.innerHTML = url ? `<img alt="" draggable="false" src="${esc(url)}">${busy}` : '<div class="miss">Image missing</div>';
       { const im = body.querySelector('img'); if (im) im.onerror = () => { body.innerHTML = '<div class="miss">This image could not be loaded</div>'; }; }
+      if (n.pick !== undefined) pickButtons(n, rec);
       break;
     case 'video':
       body.innerHTML = url ? `<video src="${esc(url)}" muted loop autoplay playsinline></video>${busy}` : '<div class="miss">Video missing</div>';
@@ -217,6 +218,25 @@ function renderBody(n, rec) {
       body.innerHTML = `<svg viewBox="0 0 ${n.vw || 1} ${n.vh || 1}" preserveAspectRatio="xMidYMid meet">${(n.strokes || []).map(st => `<path d="${smoothPath(st.p)}" stroke="${esc(st.c)}" stroke-width="${st.w}"/>`).join('')}</svg>`;
       break;
   }
+}
+/* reference options: like it or say no. A liked picture from the web is copied into your own files so it can't disappear */
+function pickButtons(n, rec) {
+  rec.el.classList.toggle('liked', n.pick === 1); rec.el.classList.toggle('nope', n.pick === -1);
+  if (readOnly) return;
+  const bar = document.createElement('div'); bar.className = 'pick';
+  bar.innerHTML = `<button data-p="1" aria-pressed="${n.pick === 1}" aria-label="Like this one" title="Like this one"><svg viewBox="0 0 24 24" width="20" height="20" fill="${n.pick === 1 ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 2.8C19.5 15.4 12 20 12 20z"/></svg></button><button data-p="-1" aria-pressed="${n.pick === -1}" aria-label="Not this one" title="Not this one"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6 6 18"/></svg></button>`;
+  bar.querySelectorAll('button').forEach(b => { b.onpointerdown = e => e.stopPropagation(); b.ondblclick = e => e.stopPropagation(); b.onclick = e => {
+    e.stopPropagation(); const v = +b.dataset.p; n.pick = n.pick === v ? 0 : v; renderNode(n); commit();
+    if (n.pick === 1 && n.src && !n.asset && canUpload) keepRemote(n);
+  }; });
+  rec.body.appendChild(bar);
+}
+async function keepRemote(n) {
+  try {
+    const u = new URL(n.src); if (u.searchParams.has('w')) u.searchParams.set('w', '1600');
+    const blob = await (await fetch(u)).blob(), r = await assets.upload(blob, { type: blob.type });
+    const now = byId(n.id); if (now) { now.asset = r.id; commit(); }
+  } catch (e) { /* the picture still shows from the web */ }
 }
 /* a smooth curve through a stroke's points (stored flat: x0,y0,x1,y1,...) */
 function smoothPath(p, sx = 1, sy = 1, ox = 0, oy = 0) {
@@ -544,7 +564,7 @@ function pixelsOf(n) {
       c.width = Math.max(1, im.naturalWidth * s); c.height = Math.max(1, im.naturalHeight * s);
       c.getContext('2d', { willReadFrequently: true }).drawImage(im, 0, 0, c.width, c.height);
       pxCache.set(url, c); ok(c);
-    }; im.onerror = no; im.src = url;
+    }; im.onerror = no; if (/^https?:/.test(url)) im.crossOrigin = 'anonymous'; im.src = url;
   });
 }
 /* k-means++ on a downsampled copy, merged so near-identical colours don't repeat */
