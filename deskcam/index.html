@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desk Cam · riday.space</title>
+<style>
+  :root { --bg:#0b0b0c; --panel:#151517; --line:#2a2a2e; --text:#ececf0; --dim:#8b8b94; --accent:#ff3b30; --cy:#3ad1ff; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:14px/1.4 Inter, -apple-system, system-ui, sans-serif; }
+  body { display:grid; grid-template-rows:auto 1fr auto; }
+  header { display:flex; flex-wrap:wrap; gap:10px 14px; align-items:center; padding:12px 16px; border-bottom:1px solid var(--line); }
+  header h1 { font-size:15px; font-weight:800; margin:0 8px 0 0; letter-spacing:.02em; }
+  label { color:var(--dim); font-size:12px; display:flex; gap:6px; align-items:center; }
+  select, button { font:inherit; color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:6px 10px; }
+  select { max-width:260px; }
+  button { cursor:pointer; }
+  button:hover { border-color:#45454c; }
+  button.on { border-color:var(--cy); color:var(--cy); }
+  .seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .seg button { border:0; border-radius:0; background:transparent; }
+  .seg button.on { background:#1f2a30; }
+  main { display:grid; grid-template-columns:1fr 1fr; gap:14px; padding:14px 16px; min-height:0; }
+  main.single { grid-template-columns:1fr; }
+  main.single #srcPane { display:none; }
+  .pane { display:flex; flex-direction:column; min-height:0; min-width:0; }
+  .pane h2 { margin:0 0 8px; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.08em; color:var(--dim); }
+  .stage { flex:1; min-height:0; display:grid; place-items:center; background:#000; border-radius:10px; border:1px solid var(--line); overflow:hidden; position:relative; }
+  .stage canvas { max-width:100%; max-height:100%; display:block; }
+  #src { touch-action:none; cursor:crosshair; }
+  #hint { position:absolute; left:10px; bottom:8px; font-size:12px; color:var(--dim); pointer-events:none; }
+  footer { display:flex; gap:14px; align-items:center; justify-content:center; padding:12px 16px 16px; border-top:1px solid var(--line); }
+  #rec { width:64px; height:64px; border-radius:50%; border:3px solid #fff; background:transparent; padding:0; display:grid; place-items:center; }
+  #rec i { width:46px; height:46px; border-radius:50%; background:var(--accent); transition:all .15s; }
+  #rec.recording i { width:24px; height:24px; border-radius:5px; }
+  #time { font-variant-numeric:tabular-nums; min-width:70px; color:var(--dim); }
+  #time.live { color:var(--accent); }
+  #msg { color:var(--dim); font-size:12px; min-width:200px; }
+  #clips { display:flex; gap:8px; flex-wrap:wrap; }
+  #clips a { color:var(--cy); font-size:12px; text-decoration:none; border:1px solid var(--line); padding:5px 9px; border-radius:7px; }
+  #start { position:fixed; inset:0; display:grid; place-items:center; background:rgba(0,0,0,.85); z-index:5; }
+  #start div { text-align:center; max-width:420px; }
+  #start button { margin-top:14px; padding:10px 18px; font-weight:600; }
+  @media (max-width: 900px) { main { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Desk Cam</h1>
+  <label>Camera <select id="cam"></select></label>
+  <label>Mic <select id="mic"></select></label>
+  <span class="seg" id="mode"><button data-m="asis">As is</button><button data-m="flat">Flatten</button></span>
+  <label class="flatOnly">Shape <select id="aspect">
+    <option value="1.7778">16:9</option><option value="1.3333">4:3</option><option value="1.5">3:2</option>
+    <option value="1">1:1</option><option value="1.4142">A4 landscape</option><option value="0.7071">A4 portrait</option><option value="0.5625">9:16</option>
+  </select></label>
+  <button id="rot" title="Turn the picture 90°">Rotate ⟳</button>
+  <button id="mir" title="Mirror left/right">Mirror</button>
+  <button id="reset" class="flatOnly" title="Put the corners back">Reset corners</button>
+</header>
+
+<main id="main">
+  <section class="pane" id="srcPane">
+    <h2>Camera — drag the 4 corners onto your desk area</h2>
+    <div class="stage"><canvas id="src"></canvas><span id="hint">Top-left corner is the blue one</span></div>
+  </section>
+  <section class="pane">
+    <h2 id="outTitle">Recording view</h2>
+    <div class="stage"><canvas id="out"></canvas></div>
+  </section>
+</main>
+
+<footer>
+  <span id="msg"></span>
+  <button id="rec" title="Record (Space)"><i></i></button>
+  <span id="time">0:00</span>
+  <div id="clips"></div>
+</footer>
+
+<div id="start"><div>
+  <p><b>Desk Cam</b> records your desk using your iPhone as the camera.</p>
+  <p style="color:var(--dim)">Put the iPhone on the top of the MacBook's screen, back camera facing you. If a camera called <i>Desk View</i> shows up, it's picked automatically. Otherwise choose the iPhone camera and use <b>Flatten</b>.</p>
+  <button id="go">Allow camera &amp; mic</button>
+</div></div>
+
+<video id="vid" playsinline muted autoplay style="display:none"></video>
+
+<script>
+const $ = s => document.querySelector(s);
+const vid = $('#vid'), src = $('#src'), out = $('#out'), sctx = src.getContext('2d');
+const KEY = 'deskcam.v1';
+const DEF_Q = [[0.12,0.10],[0.88,0.10],[1.0,0.95],[0.0,0.95]];
+let st = { cam:'', mic:'', mode:'flat', aspect:'1.7778', rot:0, mirror:false, q:DEF_Q.map(p=>p.slice()) };
+try { Object.assign(st, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch {} };
+const msg = t => $('#msg').textContent = t || '';
+
+let camStream = null, micStream = null;
+
+// ---------- devices
+async function listDevices() {
+  const ds = await navigator.mediaDevices.enumerateDevices();
+  const cams = ds.filter(d => d.kind === 'videoinput'), mics = ds.filter(d => d.kind === 'audioinput');
+  const fill = (sel, list, cur, none) => {
+    sel.innerHTML = (none ? '<option value="">None</option>' : '') +
+      list.map(d => `<option value="${d.deviceId}">${d.label || 'Camera'}</option>`).join('');
+    if (list.some(d => d.deviceId === cur)) sel.value = cur;
+  };
+  fill($('#cam'), cams, st.cam);
+  fill($('#mic'), mics, st.mic, true);
+  if (!st.mic && mics.length) $('#mic').value = mics[0].deviceId;
+  const desk = cams.find(d => /desk ?view/i.test(d.label));
+  if (desk && !st.cam) { $('#cam').value = desk.deviceId; st.mode = 'asis'; }
+  else if (!cams.some(d => d.deviceId === st.cam)) {
+    const phone = cams.find(d => /iphone|continuity/i.test(d.label));
+    if (phone) $('#cam').value = phone.deviceId;
+  }
+  return { desk };
+}
+
+async function openCam() {
+  camStream?.getTracks().forEach(t => t.stop());
+  st.cam = $('#cam').value; save();
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({ video: {
+      deviceId: st.cam ? { exact: st.cam } : undefined,
+      width: { ideal: 3840 }, height: { ideal: 2160 }, frameRate: { ideal: 30 } } });
+  } catch (e) {
+    camStream = await navigator.mediaDevices.getUserMedia({ video: { deviceId: st.cam ? { exact: st.cam } : undefined } });
+  }
+  vid.srcObject = camStream; await vid.play().catch(()=>{});
+  const s = camStream.getVideoTracks()[0].getSettings();
+  msg(`${camStream.getVideoTracks()[0].label} · ${s.width}×${s.height}`);
+}
+
+async function openMic() {
+  micStream?.getTracks().forEach(t => t.stop()); micStream = null;
+  st.mic = $('#mic').value; save();
+  if (!st.mic) return;
+  try { micStream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: st.mic }, echoCancellation:false, noiseSuppression:false } }); }
+  catch { msg('Mic could not be opened — recording without sound'); }
+}
+
+// ---------- flatten maths: unit square -> the 4 corners (projective map)
+function sq2quad(p) {
+  const [x0,y0]=p[0],[x1,y1]=p[1],[x2,y2]=p[2],[x3,y3]=p[3];
+  const dx1=x1-x2, dx2=x3-x2, dx3=x0-x1+x2-x3, dy1=y1-y2, dy2=y3-y2, dy3=y0-y1+y2-y3;
+  let g=0, h=0;
+  if (Math.abs(dx3)>1e-9 || Math.abs(dy3)>1e-9) {
+    const den = dx1*dy2 - dx2*dy1;
+    g = (dx3*dy2 - dx2*dy3)/den; h = (dx1*dy3 - dx3*dy1)/den;
+  }
+  return [x1-x0+g*x1, x3-x0+h*x3, x0, y1-y0+g*y1, y3-y0+h*y3, y0, g, h];
+}
+function outQuad() {          // which camera corner lands on each output corner
+  let q = st.mode === 'flat' ? st.q : [[0,0],[1,0],[1,1],[0,1]];
+  let order = [0,1,2,3].map(i => (i + st.rot) % 4);
+  if (st.mirror) order = [order[1], order[0], order[3], order[2]];
+  return order.map(i => q[i]);
+}
+function outSize() {
+  const vw = vid.videoWidth || 1920, vh = vid.videoHeight || 1080;
+  let a = st.mode === 'flat' ? +st.aspect : (st.rot % 2 ? vh / vw : vw / vh);
+  const long = Math.min(1920, Math.max(vw, vh));
+  return a >= 1 ? [long, Math.round(long / a / 2) * 2] : [Math.round(long * a / 2) * 2, long];
+}
+
+// ---------- WebGL output (this canvas is what gets recorded)
+const gl = out.getContext('webgl', { preserveDrawingBuffer: true, antialias: false });
+const prog = (() => {
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; };
+  const p = gl.createProgram();
+  gl.attachShader(p, sh(gl.VERTEX_SHADER, 'attribute vec2 a;varying vec2 uv;void main(){uv=vec2(a.x*.5+.5,.5-a.y*.5);gl_Position=vec4(a,0,1);}'));
+  gl.attachShader(p, sh(gl.FRAGMENT_SHADER, `precision highp float;varying vec2 uv;uniform sampler2D t;uniform vec4 m1;uniform vec4 m2;
+    void main(){float w=m2.z*uv.x+m2.w*uv.y+1.;vec2 s=vec2(m1.x*uv.x+m1.y*uv.y+m1.z,m1.w*uv.x+m2.x*uv.y+m2.y)/w;
+    if(s.x<0.||s.y<0.||s.x>1.||s.y>1.){gl_FragColor=vec4(0,0,0,1);return;}gl_FragColor=texture2D(t,s);}`));
+  gl.linkProgram(p); gl.useProgram(p); return p;
+})();
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,1,1]), gl.STATIC_DRAW);
+const aLoc = gl.getAttribLocation(prog, 'a'); gl.enableVertexAttribArray(aLoc); gl.vertexAttribPointer(aLoc, 2, gl.FLOAT, false, 0, 0);
+const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+const uM1 = gl.getUniformLocation(prog, 'm1'), uM2 = gl.getUniformLocation(prog, 'm2');
+
+function draw() {
+  if (vid.readyState >= 2 && vid.videoWidth) {
+    const [w, h] = outSize();
+    if (out.width !== w || out.height !== h) { out.width = w; out.height = h; }
+    gl.viewport(0, 0, w, h);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, vid);
+    const [a,b,c,d,e,f,g,hh] = sq2quad(outQuad());
+    gl.uniform4f(uM1, a, b, c, d); gl.uniform4f(uM2, e, f, g, hh);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if (st.mode === 'flat') drawSrc();
+  }
+  requestAnimationFrame(draw);
+}
+
+// ---------- camera view with draggable corners
+function drawSrc() {
+  const vw = vid.videoWidth, vh = vid.videoHeight, s = Math.min(1, 1280 / vw);
+  const W = Math.round(vw * s), H = Math.round(vh * s);
+  if (src.width !== W || src.height !== H) { src.width = W; src.height = H; }
+  sctx.drawImage(vid, 0, 0, W, H);
+  const q = st.q.map(([x, y]) => [x * W, y * H]);
+  sctx.fillStyle = 'rgba(0,0,0,.45)';
+  sctx.beginPath(); sctx.rect(0, 0, W, H); sctx.moveTo(...q[0]); q.slice(1).reverse().forEach(p => sctx.lineTo(...p)); sctx.closePath(); sctx.fill('evenodd');
+  sctx.strokeStyle = '#3ad1ff'; sctx.lineWidth = 2; sctx.beginPath(); q.forEach((p, i) => i ? sctx.lineTo(...p) : sctx.moveTo(...p)); sctx.closePath(); sctx.stroke();
+  const tl = outQuad()[0];
+  q.forEach((p, i) => {
+    const isTL = st.q[i] === tl;
+    sctx.beginPath(); sctx.arc(p[0], p[1], 9, 0, 7);
+    sctx.fillStyle = isTL ? '#3ad1ff' : '#fff'; sctx.fill();
+    sctx.lineWidth = 2; sctx.strokeStyle = '#000'; sctx.stroke();
+  });
+}
+let drag = -1;
+const evPos = e => { const r = src.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+src.addEventListener('pointerdown', e => {
+  const [x, y] = evPos(e), r = src.getBoundingClientRect();
+  let best = -1, bd = 1e9;
+  st.q.forEach(([qx, qy], i) => { const d = Math.hypot((qx - x) * r.width, (qy - y) * r.height); if (d < bd) { bd = d; best = i; } });
+  if (bd < 40) { drag = best; src.setPointerCapture(e.pointerId); }
+});
+src.addEventListener('pointermove', e => {
+  if (drag < 0) return;
+  const [x, y] = evPos(e);
+  st.q[drag][0] = Math.min(1.2, Math.max(-.2, x)); st.q[drag][1] = Math.min(1.2, Math.max(-.2, y));
+});
+src.addEventListener('pointerup', () => { if (drag >= 0) { drag = -1; save(); } });
+
+// ---------- recording
+let rec = null, chunks = [], t0 = 0, timer = 0;
+function pickType() {
+  const types = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4',
+                 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+  return types.find(t => MediaRecorder.isTypeSupported(t)) || '';
+}
+function startRec() {
+  const stream = out.captureStream(30);
+  micStream?.getAudioTracks().forEach(t => stream.addTrack(t));
+  const type = pickType();
+  rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 16e6 });
+  chunks = [];
+  rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  rec.onstop = () => {
+    const blob = new Blob(chunks, { type: rec.mimeType || type });
+    const ext = /mp4/.test(blob.type) ? 'mp4' : 'webm';
+    const d = new Date(), pad = n => String(n).padStart(2, '0');
+    const name = `deskcam-${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.${ext}`;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = name; a.textContent = `⬇ ${name.slice(8)} (${(blob.size / 1e6).toFixed(1)} MB)`;
+    $('#clips').prepend(a); a.click();
+    msg(`Saved ${name} to your Downloads`);
+  };
+  rec.start(1000);
+  t0 = performance.now();
+  $('#rec').classList.add('recording'); $('#time').classList.add('live');
+  timer = setInterval(() => { const s = Math.floor((performance.now() - t0) / 1000); $('#time').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }, 250);
+  msg(`Recording ${out.width}×${out.height}${micStream ? ' with sound' : ''}`);
+}
+function stopRec() {
+  rec?.state === 'recording' && rec.stop();
+  clearInterval(timer); $('#rec').classList.remove('recording'); $('#time').classList.remove('live');
+}
+$('#rec').onclick = () => rec?.state === 'recording' ? stopRec() : startRec();
+addEventListener('keydown', e => { if (e.code === 'Space' && e.target.tagName !== 'SELECT') { e.preventDefault(); $('#rec').click(); } });
+
+// ---------- controls
+function syncUI() {
+  document.querySelectorAll('#mode button').forEach(b => b.classList.toggle('on', b.dataset.m === st.mode));
+  document.querySelectorAll('.flatOnly').forEach(el => el.style.display = st.mode === 'flat' ? '' : 'none');
+  $('#main').classList.toggle('single', st.mode !== 'flat');
+  $('#mir').classList.toggle('on', st.mirror);
+  $('#aspect').value = st.aspect;
+  $('#outTitle').textContent = st.mode === 'flat' ? 'Flattened — this is what gets recorded' : 'This is what gets recorded';
+}
+document.querySelectorAll('#mode button').forEach(b => b.onclick = () => { st.mode = b.dataset.m; save(); syncUI(); });
+$('#aspect').onchange = e => { st.aspect = e.target.value; save(); };
+$('#rot').onclick = () => { st.rot = (st.rot + 1) % 4; save(); };
+$('#mir').onclick = () => { st.mirror = !st.mirror; save(); syncUI(); };
+$('#reset').onclick = () => { st.q = DEF_Q.map(p => p.slice()); st.rot = 0; st.mirror = false; save(); syncUI(); };
+$('#cam').onchange = async () => {
+  const label = $('#cam').selectedOptions[0]?.textContent || '';
+  if (/desk ?view/i.test(label)) st.mode = 'asis';
+  await openCam(); syncUI();
+};
+$('#mic').onchange = openMic;
+
+$('#go').onclick = async () => {
+  try {
+    const tmp = await navigator.mediaDevices.getUserMedia({ video: true, audio: true }).catch(() => navigator.mediaDevices.getUserMedia({ video: true }));
+    tmp.getTracks().forEach(t => t.stop());
+    const { desk } = await listDevices();
+    await openCam(); await openMic();
+    $('#start').remove();
+    syncUI();
+    if (!desk) msg($('#msg').textContent + ' · No "Desk View" camera listed, so use Flatten');
+    navigator.mediaDevices.addEventListener('devicechange', listDevices);
+    requestAnimationFrame(draw);
+  } catch (e) {
+    $('#start p').textContent = 'Camera access was blocked: ' + e.message + '. Allow it in the address bar and reload.';
+  }
+};
+syncUI();
+</script>
+</body>
+</html>
