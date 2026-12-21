@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>typetest</title>
+<meta name="claude:search" content="A minimal typing speed test in the style of Monkeytype's quote mode. You type short, medium, long or very long passages of plain coherent sentences with no punctuation and no capitals, and get words per minute, accuracy and a speed graph at the end. Dark, quiet, monospaced text with a smooth caret.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500&family=Inter:wght@500;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9edf0,#1c2125);--panel:light-dark(#dde3e7,#252b30);--ink:light-dark(#1d272d,#dfe5e8);--sub:light-dark(#9aa6ad,#5b676e);--acc:light-dark(#1b74c4,#6cc3ff);--err:light-dark(#d02e4b,#ff5d79);--errx:light-dark(#8e2034,#9a3a4c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;display:grid;grid-template-rows:auto 1fr auto}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;padding:22px clamp(16px,5vw,64px)}
+.logo{font-weight:800;font-size:26px;letter-spacing:-.02em;display:flex;align-items:center;gap:10px}
+.logo i{width:12px;height:26px;border-radius:3px;background:var(--acc);display:inline-block}
+.logo span{color:var(--sub);font-weight:500;font-size:14px;letter-spacing:0}
+.lens{display:flex;gap:4px;background:var(--panel);border-radius:10px;padding:4px}
+.lens button{border:0;background:transparent;color:var(--sub);padding:8px 14px;border-radius:7px;min-height:40px;font-size:14px;font-weight:500}
+.lens button:hover{color:var(--ink)}
+.lens button.on{color:var(--acc);background:var(--bg)}
+</style>
+<header>
+  <div class="logo"><i></i>typetest <span>plain sentences, no punctuation</span></div>
+  <div class="lens" id="lens">
+    <button data-l="short">short</button><button data-l="medium">medium</button><button data-l="long">long</button><button data-l="marathon">marathon</button>
+  </div>
+</header>
+
+<style>
+main{display:grid;place-items:center;padding:0 clamp(16px,5vw,64px)}
+#test,#result{width:min(1080px,100%)}
+#live{display:flex;gap:22px;height:32px;align-items:end;font:500 22px 'Roboto Mono',ui-monospace,Menlo,monospace;color:var(--acc);margin-bottom:10px;opacity:0;transition:opacity .2s}
+#live.on{opacity:1}
+#live small{color:var(--sub);font-size:15px}
+#wrap{position:relative;height:calc(3 * 1.65em);overflow:hidden;font:400 clamp(21px,2.4vw,28px)/1.65 'Roboto Mono',ui-monospace,Menlo,monospace;cursor:text;outline:none}
+#words{position:relative;display:flex;flex-wrap:wrap;transition:transform .15s ease}
+.w{margin-right:.62em;color:var(--sub);white-space:nowrap;border-bottom:2px solid transparent;line-height:1.5;margin-bottom:.15em}
+.w.bad{border-bottom-color:var(--err)}
+.w .c{color:var(--ink)}
+.w .x{color:var(--err)}
+.w .e{color:var(--errx)}
+#caret{position:absolute;left:0;top:0;width:2.5px;height:1.25em;background:var(--acc);border-radius:2px;transition:left .085s linear,top .1s ease}
+#caret.idle{animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+#blur{position:absolute;inset:0;display:none;place-items:center;font:500 17px Inter,system-ui,sans-serif;color:var(--ink);backdrop-filter:blur(5px);background:color-mix(in srgb,var(--bg) 55%,transparent)}
+#wrap.blurred #blur{display:grid}
+.again{display:flex;justify-content:center;margin-top:34px}
+.again button{border:0;background:transparent;color:var(--sub);padding:10px 18px;border-radius:8px;min-height:44px;font-size:15px}
+.again button:hover{color:var(--ink);background:var(--panel)}
+</style>
+<main>
+  <section id="test">
+    <div id="live"><span id="lProg">0/0</span><span id="lWpm"></span></div>
+    <div id="wrap" tabindex="0">
+      <div id="words"></div>
+      <div id="blur">Click here or press any key to start typing</div>
+    </div>
+    <div class="again"><button id="newBtn" title="New text (Tab)">↻ new text</button></div>
+  </section>
+
+<style>
+#result{display:none}
+.top{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px 40px;align-items:center}
+.big{display:grid;gap:4px}
+.big div{color:var(--sub);font-size:20px;font-weight:500;line-height:1}
+.big b{display:block;font:500 clamp(48px,7vw,72px)/1.05 'Roboto Mono',ui-monospace,monospace;color:var(--acc);margin-bottom:14px}
+#chart{width:100%;height:220px;display:block}
+.row{display:flex;flex-wrap:wrap;gap:18px 40px;margin-top:22px}
+.row div{color:var(--sub);font-size:14px;font-weight:500}
+.row b{display:block;font:500 24px 'Roboto Mono',ui-monospace,monospace;color:var(--ink)}
+.row b.pb{color:var(--acc)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:30px}
+.btns button{border:0;background:var(--panel);padding:10px 20px;border-radius:9px;min-height:44px;font-size:15px;font-weight:500}
+.btns button:hover{color:var(--acc)}
+@media(max-width:640px){.top{grid-template-columns:1fr}.big{grid-template-columns:1fr 1fr}}
+</style>
+  <section id="result">
+    <div class="top">
+      <div class="big"><div>wpm<b id="rWpm">0</b></div><div>acc<b id="rAcc">0%</b></div></div>
+      <canvas id="chart"></canvas>
+    </div>
+    <div class="row">
+      <div>raw<b id="rRaw"></b></div>
+      <div>characters<b id="rChars" title="correct / incorrect / extra / missed"></b></div>
+      <div>consistency<b id="rCons"></b></div>
+      <div>time<b id="rTime"></b></div>
+      <div>length<b id="rLen"></b></div>
+      <div>best (this length)<b id="rPb"></b></div>
+    </div>
+    <div class="btns"><button id="nextBtn">next text  ·  tab</button><button id="repBtn">repeat  ·  shift + tab</button></div>
+  </section>
+</main>
+
+<style>
+footer{display:flex;flex-wrap:wrap;gap:8px 22px;justify-content:center;padding:22px 16px 26px;color:var(--sub);font-size:13px}
+kbd{font:500 12px 'Roboto Mono',ui-monospace,monospace;background:var(--panel);color:var(--ink);padding:2px 7px;border-radius:5px}
+</style>
+<footer>
+  <span><kbd>tab</kbd> new text</span><span><kbd>shift</kbd> + <kbd>tab</kbd> repeat</span><span><kbd>option</kbd> + <kbd>⌫</kbd> delete word</span><span>timer starts on your first key</span>
+</footer>
+
+<script>
+{
+// ---------- passages: original sentences, lowercase, no punctuation
+const P = [
+["the alarm went off just before the sun came up over the rooftops","she lay still for a moment and listened to the rain on the window","the kettle took its time as it always did on cold mornings","by the time the tea was ready the rain had slowed to a soft drizzle","she pulled on her coat and checked that her keys were in the left pocket","the street outside was quiet except for a delivery van idling at the corner","it felt like the kind of day where nothing would go quite to plan"],
+["the train pulled out of the station a few minutes later than the board had promised","most of the passengers had their heads down over phones or folded newspapers","outside the window the city gave way to warehouses and then to open fields","a small boy near the door counted every cow he could see and announced the total","the conductor moved slowly down the aisle and checked each ticket with a nod","somewhere past the river the signal dropped and the carriage went strangely quiet","for once nobody seemed to mind being cut off from the rest of the world"],
+["the old bicycle had been leaning against the garage wall for most of the summer","its tyres were flat and the chain had turned a dull orange with rust","he spent the whole afternoon taking it apart one piece at a time","every bolt went into a labelled jar so nothing would get lost on the floor","the brakes needed new pads and the gears needed patience more than anything else","by evening the wheels spun freely and the chain ran smooth and quiet","he took it for a short ride around the block just as the streetlights came on"],
+["the recipe called for three onions but there were only two left in the basket","she decided that two would have to do and started chopping them slowly","the pan hissed when the oil hit it and the whole kitchen began to smell sweet","a handful of garlic went in next followed by a spoon of tomato paste","she tasted the sauce and added more salt than the recipe suggested","the pasta water came to a boil just as the sauce began to thicken","dinner was not exactly what the book described but it was better than expected"],
+["the path climbed steadily through a forest of tall pines and loose grey stones","every few minutes the trees opened up to show the valley far below","a cold wind came down from the ridge and carried the smell of snow","they stopped beside a stream to refill their bottles and catch their breath","the last part of the climb was steep enough that nobody wanted to talk","at the top the clouds parted for a few seconds and the whole range appeared","it was worth every aching step even if the view only lasted a moment"],
+["the library was almost empty on a weekday afternoon in the middle of winter","a radiator ticked somewhere behind the shelves of old atlases","he found a seat by the tall window where the light was best for reading","the book he wanted had been checked out but another one caught his eye","it was a slim history of lighthouses written by someone who had kept one","he read the first chapter and forgot about the time completely","when he finally looked up the sky outside had already turned dark blue"],
+["far from the city the night sky looked crowded with stars","they lay on a blanket in the field and waited for their eyes to adjust","slowly the faint band of the galaxy appeared across the darkness","a satellite crawled steadily overhead without blinking or changing course","every so often a meteor scratched a bright line and vanished","nobody spoke much because there did not seem to be anything worth saying","the cold eventually drove them back to the car but they kept looking up"],
+["the market opened early and the first stalls were set up before sunrise","a woman arranged lemons into a careful pyramid that nobody dared to touch","the fish seller called out prices in a voice that carried across the square","there were baskets of figs and herbs and bread still warm from the oven","a busker played the same three songs on an accordion all morning","by noon the crowd was thick and moving slowly between the rows","the best things were always gone before the late sleepers arrived"],
+["the boat left the harbour while the water was still flat and grey","gulls followed the wake for a while before giving up and turning back","the captain pointed out a seal resting on a rock near the shore","further out the swell grew longer and the deck began to rise and fall","a few passengers went quiet and stared hard at the horizon","then a group of dolphins appeared beside the bow and everyone rushed to look","for ten minutes they raced the boat as if it were a game"],
+["the studio was full of half finished models and sketches pinned to the walls","she liked to start every project with a pencil and a cheap notebook","the first ideas were always too complicated and had to be stripped back","by the third draft the shape of the thing finally started to make sense","she built a rough version on the computer and turned it slowly under the lights","small changes to the angle of a single surface made a surprising difference","when it finally looked right she saved three copies just to be safe"],
+["the match had been level for most of the second half","both teams looked tired and the passes were starting to go astray","the crowd grew restless and began to sing louder to lift the players","with five minutes left a long ball found the winger in open space","he cut inside past one defender and then another","his shot clipped the post and rolled slowly along the goal line","for a moment the whole stadium held its breath before it crept over"],
+["the snow started falling just after lunch and did not stop","by evening the cars on the street had become soft white shapes","children who had been told to stay inside pressed their faces to the glass","the town seemed to slow down as if someone had turned the volume low","a neighbour cleared his path and then quietly cleared the next one too","the power flickered once but stayed on through the night","in the morning the world outside was bright and silent and new"],
+["the coffee shop on the corner had the same customers every morning","a man in a green jacket always ordered two espressos and drank them standing","the barista knew most names and most orders without having to ask","a student in the corner had been working on the same essay for a week","the radio played old songs that nobody admitted to knowing the words of","when the queue got long people chatted to strangers about the weather","it was not the best coffee in town but it was the most comfortable"],
+["the road ran straight across the desert for as far as anyone could see","heat rose from the tarmac and made the distant hills shimmer and bend","they passed one petrol station in two hours and stopped there out of caution","the owner sold cold drinks and maps that were at least ten years old","late in the afternoon the light turned gold and then a deep shade of red","the temperature dropped quickly once the sun slipped behind the ridge","they reached the town after dark and every window seemed to glow"],
+["the garden had been neglected for years before they moved into the house","brambles had taken over the back fence and the lawn was mostly moss","they cleared one small corner first so the task would feel possible","in spring they planted beans and tomatoes and a row of sunflowers","the sunflowers grew taller than anyone in the family by the end of july","slugs ate most of the lettuce but the beans did better than expected","every evening someone wandered out with a watering can and lost track of time"],
+["the band rehearsed in a cold room above a shop that sold old furniture","the drummer was always early and the singer was always late","they spent an hour arguing about whether the chorus should come back","in the end they played it both ways and voted on the better one","the bass player had written a new line that changed the whole feeling","by the end of the night the song sounded nothing like it did at first","they recorded it on a phone so they would not forget how it went"],
+["the airport was busy even though it was nearly midnight","a family slept in a row of chairs with their bags tied together","the board kept changing as flights were delayed and then delayed again","he bought a sandwich that cost far more than any sandwich should","an announcement asked a passenger to return to the gate immediately","outside the window the planes moved slowly across the wet runway lights","when his flight was finally called he had almost stopped believing in it"],
+["the old laptop took nearly five minutes to start up in the morning","its fan sounded like a small aircraft preparing to leave the ground","he had promised himself a new one many times but never followed through","every file he cared about was somewhere on that scratched grey machine","one day the screen flickered and went black in the middle of an email","he spent the evening rescuing photos and documents onto a borrowed drive","the new laptop arrived three days later and felt almost too quiet"],
+["the rain came in sideways from the river and soaked anyone without an umbrella","people crowded under shop awnings and waited for a break that never came","buses arrived full and pulled away again without stopping","a dog in a yellow raincoat seemed to be the only one enjoying it","the gutters overflowed and small rivers ran along the edge of the pavement","by the time she reached the office her shoes were completely soaked","she hung her coat by the heater and decided the day could only improve"],
+["in the attic they found a box of letters tied with faded string","most of them had been written by their grandmother before she was married","her handwriting was small and careful and slanted steeply to the right","she wrote about a job in a bakery and a friend who wanted to sail abroad","some pages had little drawings of birds in the corners","they read them aloud one evening and laughed at all the gossip","it was strange to meet someone so young who they had only known as old"],
+["the experiment needed two clean glasses and a jug of warm water","the teacher added a drop of ink to each glass and asked the class to watch","in the warm water the colour spread quickly in long curling ribbons","in the cold water it sank slowly and stayed together much longer","someone asked why and the teacher wrote one word on the board","the rest of the lesson was spent trying to understand that word","years later several of them still remembered the ink more than the answer"],
+["the first kilometre always felt harder than the five that came after it","her legs were heavy and her breathing would not settle into a rhythm","she focused on the next lamp post and then the one after that","somewhere along the canal the stiffness faded and her stride grew longer","a heron stood perfectly still in the shallow water as she went by","the last stretch was uphill and she slowed down without feeling guilty","back home she stretched on the kitchen floor and felt better than she had all week"],
+["the lighthouse stood on a rock at the end of a long stone pier","for a hundred years a keeper had climbed its stairs every evening at dusk","the lamp turned slowly and threw its beam far across the dark water","in storms the waves broke right over the gallery at the top","now the light runs on its own and nobody lives in the little house below","visitors can climb the stairs on summer afternoons for a small fee","from the top you can see the coast curve away in both directions"],
+["moving house took far longer than anyone had planned","every cupboard seemed to hold more things than it had room for","they found cables for machines they had thrown away years before","the van was too small and had to make three trips instead of one","by the last trip everyone had stopped caring what went in which box","they ate takeaway on the floor of the new living room surrounded by cardboard","it did not feel like home yet but it felt like the start of something"]
+];
+const LENS = { short: [10, 26], medium: [30, 60], long: [70, 120], marathon: [150, 230] };
+
+const $ = id => document.getElementById(id);
+const wordsEl = $('words'), wrap = $('wrap'), caret = document.createElement('div');
+caret.id = 'caret';
+let store = {};
+try { store = JSON.parse(localStorage.getItem('typeflow') || '{}'); } catch {}
+const saveStore = () => { try { localStorage.setItem('typeflow', JSON.stringify(store)); } catch {} };
+
+let len = 'medium', lastKey = '', text = '';
+let T, wi, inp, started, t0, keys, goodKeys, samples, tick, lastSec, done;
+
+function pickText() {
+  // short/medium: a run of sentences from one passage; long: a whole passage; marathon: two whole passages
+  const [lo, hi] = LENS[len], wc = a => a.join(' ').split(' ').length;
+  let k, out;
+  for (let tries = 0; tries < 50; tries++) {
+    const p = Math.floor(Math.random() * P.length);
+    if (len === 'long') { out = P[p].slice(); k = 'p' + p; }
+    else if (len === 'marathon') { const q = (p + 1 + Math.floor(Math.random() * (P.length - 1))) % P.length; out = P[p].concat(P[q]); k = 'p' + p + q; }
+    else {
+      const s = Math.floor(Math.random() * P[p].length); out = []; k = p + ':' + s;
+      for (let i = s; i < P[p].length && wc(out.concat(P[p][i])) <= hi; i++) { out.push(P[p][i]); if (wc(out) >= lo) break; }
+      if (!out.length || wc(out) < lo) continue;
+    }
+    if (k !== lastKey) break;
+  }
+  lastKey = k;
+  return out.join(' ');
+}
+
+function start(repeat) {
+  if (!repeat) text = pickText();
+  T = text.split(' ');
+  wi = 0; inp = T.map(() => ''); started = false; done = false;
+  keys = 0; goodKeys = 0; samples = []; lastSec = { chars: 0, errs: 0 };
+  clearInterval(tick);
+  wordsEl.style.transform = 'translateY(0)';
+  wordsEl.innerHTML = T.map(w => `<div class="w">${[...w].map(ch => `<span>${ch}</span>`).join('')}</div>`).join('');
+  wordsEl.appendChild(caret);
+  $('result').style.display = 'none'; $('test').style.display = '';
+  $('live').classList.remove('on');
+  $('lProg').textContent = `0/${T.length}`; $('lWpm').textContent = '';
+  wrap.focus({ preventScroll: true });
+  place(); idle();
+  document.querySelectorAll('#lens button').forEach(b => b.classList.toggle('on', b.dataset.l === len));
+}
+
+function paint(i) {
+  const el = wordsEl.children[i], t = T[i], v = inp[i];
+  let h = '';
+  for (let j = 0; j < Math.max(t.length, v.length); j++) {
+    if (j >= t.length) h += `<span class="e">${v[j]}</span>`;
+    else if (j < v.length) h += `<span class="${v[j] === t[j] ? 'c' : 'x'}">${t[j]}</span>`;
+    else h += `<span>${t[j]}</span>`;
+  }
+  el.innerHTML = h;
+  el.classList.toggle('bad', i < wi && v !== t);
+}
+
+function place() {
+  const w = wordsEl.children[wi]; if (!w) return;
+  const n = inp[wi].length, spans = w.children;
+  let x, y = w.offsetTop;
+  if (n === 0) x = w.offsetLeft;
+  else { const s = spans[Math.min(n, spans.length) - 1]; x = w.offsetLeft + s.offsetLeft + s.offsetWidth; }
+  const lh = w.offsetHeight;
+  caret.style.left = (x - 1) + 'px';
+  caret.style.top = (y + lh * .12) + 'px';
+  caret.style.height = (lh * .72) + 'px';
+  const line = wordsEl.children[0].offsetHeight + parseFloat(getComputedStyle(wordsEl.children[0]).marginBottom);
+  const shift = Math.max(0, Math.round(y / line) - 1) * line;
+  wordsEl.style.transform = `translateY(${-shift}px)`;
+}
+
+let idleT;
+function idle() { caret.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => caret.classList.add('idle'), 600); }
+
+function correctChars() {
+  let c = 0;
+  for (let i = 0; i < T.length; i++) {
+    if (i > wi || (i === wi && !done)) break;
+    if (inp[i] === T[i]) c += T[i].length + (i < T.length - 1 ? 1 : 0);
+  }
+  return c;
+}
+const wpmNow = () => { const m = (performance.now() - t0) / 60000; return m > 0 ? correctChars() / 5 / m : 0; };
+
+function begin() {
+  started = true; t0 = performance.now();
+  $('live').classList.add('on');
+  tick = setInterval(() => {
+    let c = 0; for (let i = 0; i < wi; i++) if (inp[i] === T[i]) c += T[i].length + 1;
+    const m = (performance.now() - t0) / 60000;
+    samples.push({ wpm: c / 5 / m, raw: lastSec.chars * 12, errs: lastSec.errs });
+    lastSec = { chars: 0, errs: 0 };
+    $('lWpm').textContent = Math.round(c / 5 / m) + ' wpm';
+  }, 1000);
+}
+
+function typeChar(ch) {
+  if (!started) begin();
+  const t = T[wi], v = inp[wi];
+  keys++; lastSec.chars++;
+  if (ch === ' ') {
+    if (v === '') { keys--; lastSec.chars--; return; }
+    if (v === t) goodKeys++; else lastSec.errs++;
+    if (wi === T.length - 1) { finish(); return; }
+    wi++; paint(wi - 1);
+  } else {
+    const ok = v.length < t.length && t[v.length] === ch;
+    if (ok) goodKeys++; else lastSec.errs++;
+    if (v.length < t.length + 12) inp[wi] = v + ch;
+    paint(wi);
+    if (wi === T.length - 1 && inp[wi] === t) { finish(); return; }
+  }
+  $('lProg').textContent = `${wi}/${T.length}`;
+  place(); idle();
+}
+
+function back(word) {
+  if (inp[wi] === '') {
+    if (wi === 0 || inp[wi - 1] === T[wi - 1]) return;
+    wi--; if (word) inp[wi] = '';
+    paint(wi);
+  } else {
+    inp[wi] = word ? '' : inp[wi].slice(0, -1);
+    paint(wi);
+  }
+  wordsEl.children[wi].classList.remove('bad');
+  place(); idle();
+}
+
+function finish() {
+  done = true; clearInterval(tick);
+  const secs = (performance.now() - t0) / 1000, m = secs / 60;
+  const last = { wpm: correctChars() / 5 / m, raw: lastSec.chars * 12 / Math.max(.2, secs - samples.length), errs: lastSec.errs };
+  if (secs - samples.length > .25 || !samples.length) samples.push(last);
+  let cor = 0, inc = 0, ext = 0, mis = 0;
+  T.forEach((t, i) => { const v = inp[i];
+    for (let j = 0; j < Math.max(t.length, v.length); j++) {
+      if (j >= t.length) ext++; else if (j >= v.length) mis++; else if (v[j] === t[j]) cor++; else inc++;
+    } });
+  const wpm = correctChars() / 5 / m, raw = keys / 5 / m, acc = keys ? goodKeys / keys * 100 : 0;
+  const raws = samples.map(s => s.raw), mean = raws.reduce((a, b) => a + b, 0) / raws.length;
+  const sd = Math.sqrt(raws.reduce((a, b) => a + (b - mean) ** 2, 0) / raws.length);
+  const cons = mean ? Math.max(0, 100 * (1 - sd / mean)) : 0;
+  const pb = store['pb_' + len] || 0, isPb = wpm > pb;
+  if (isPb) { store['pb_' + len] = wpm; saveStore(); }
+
+  $('rWpm').textContent = Math.round(wpm);
+  $('rAcc').textContent = Math.round(acc) + '%';
+  $('rRaw').textContent = Math.round(raw);
+  $('rChars').textContent = `${cor}/${inc}/${ext}/${mis}`;
+  $('rCons').textContent = Math.round(cons) + '%';
+  $('rTime').textContent = secs < 60 ? secs.toFixed(1) + 's' : `${Math.floor(secs / 60)}m ${Math.round(secs % 60)}s`;
+  $('rLen').textContent = `${len} · ${T.length} words`;
+  $('rPb').textContent = isPb ? 'new best!' : Math.round(pb) + ' wpm';
+  $('rPb').classList.toggle('pb', isPb);
+  $('test').style.display = 'none'; $('result').style.display = 'block';
+  drawChart();
+}
+
+function drawChart() {
+  const c = $('chart'), dpr = devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight;
+  c.width = W * dpr; c.height = H * dpr;
+  const g = c.getContext('2d'); g.scale(dpr, dpr);
+  const acc = getComputedStyle($('rWpm')).color, sub = getComputedStyle($('rRaw').parentNode).color;
+  const n = samples.length, top = Math.max(20, Math.ceil(Math.max(...samples.map(s => Math.max(s.wpm, s.raw))) / 20) * 20);
+  const L = 36, R = 8, Tp = 10, B = 26, x = i => L + (n < 2 ? (W - L - R) / 2 : i / (n - 1) * (W - L - R)), y = v => Tp + (1 - v / top) * (H - Tp - B);
+  g.font = '12px Roboto Mono, monospace'; g.fillStyle = sub; g.strokeStyle = sub; g.globalAlpha = .25; g.lineWidth = 1;
+  for (let v = 0; v <= top; v += top / 4) { g.beginPath(); g.moveTo(L, y(v)); g.lineTo(W - R, y(v)); g.stroke(); }
+  g.globalAlpha = 1; g.textAlign = 'right'; g.textBaseline = 'middle';
+  for (let v = 0; v <= top; v += top / 4) g.fillText(Math.round(v), L - 8, y(v));
+  g.textAlign = 'center'; g.textBaseline = 'top';
+  const step = Math.max(1, Math.ceil(n / 10));
+  for (let i = 0; i < n; i += step) g.fillText(i + 1, x(i), H - B + 8);
+  const line = (k, color, w) => { g.strokeStyle = color; g.lineWidth = w; g.lineJoin = 'round'; g.beginPath(); samples.forEach((s, i) => i ? g.lineTo(x(i), y(s[k])) : g.moveTo(x(i), y(s[k]))); g.stroke(); };
+  line('raw', sub, 2); line('wpm', acc, 3);
+  g.strokeStyle = errColor; g.lineWidth = 2;
+  samples.forEach((s, i) => { if (!s.errs) return; const cx = x(i), cy = y(s.raw), r = 3 + Math.min(4, s.errs);
+    g.beginPath(); g.moveTo(cx - r, cy - r); g.lineTo(cx + r, cy + r); g.moveTo(cx + r, cy - r); g.lineTo(cx - r, cy + r); g.stroke(); });
+}
+let errColor = '#ff5d79';
+
+// ---------- input
+addEventListener('keydown', e => {
+  if (e.key === 'Tab') { e.preventDefault(); start(e.shiftKey); return; }
+  if ($('result').style.display === 'block' || done) return;
+  if (e.metaKey || (e.ctrlKey && e.key !== 'Backspace')) return;
+  if (e.key === 'Backspace') { e.preventDefault(); back(e.altKey || e.ctrlKey); return; }
+  if (e.key === ' ') { e.preventDefault(); typeChar(' '); return; }
+  if (e.key.length === 1) { e.preventDefault(); typeChar(e.key); }
+});
+document.querySelectorAll('#lens button').forEach(b => b.onclick = () => { len = b.dataset.l; store.len = len; saveStore(); window.claude?.hot?.snapshot?.(() => ({ len })); start(); b.blur(); });
+$('newBtn').onclick = () => start();
+$('nextBtn').onclick = () => start();
+$('repBtn').onclick = () => start(true);
+wrap.onclick = () => wrap.focus();
+const focusState = () => wrap.classList.toggle('blurred', !document.hasFocus());
+addEventListener('focus', focusState); addEventListener('blur', focusState); setInterval(focusState, 500);
+new ResizeObserver(() => { if ($('test').style.display !== 'none') place(); else drawChart(); }).observe(document.body);
+
+const boot = d => {
+  len = (d && d.len) || store.len || 'medium';
+  const tmp = document.createElement('div'); tmp.className = 'w'; tmp.innerHTML = '<span class="x">a</span>'; tmp.style.position = 'absolute'; tmp.style.visibility = 'hidden';
+  document.body.appendChild(tmp); errColor = getComputedStyle(tmp.firstChild).color; tmp.remove();
+  start();
+};
+window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
