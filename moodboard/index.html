@@ -347,6 +347,19 @@ input,textarea,select{font:inherit;font-size:16px;color:var(--ink)}
 .liked{outline:3px solid #fff;outline-offset:1px}
 .liked .pick [data-p="1"]{background:#fff;color:#111}
 .nope .nb img{opacity:.18}
+
+/* share link, and the page someone sees when they open one */
+#shareBtn{margin-right:4px}
+#share{position:absolute;width:300px;padding:14px;z-index:31}
+#share p{margin:0 0 12px;font-size:13px;line-height:1.5;color:#cfcdc8}
+#share .row{margin:0}
+#share input{width:100%;height:34px;margin-bottom:10px;padding:0 9px;background:#262624;border:1px solid #5a5953;border-radius:7px;font-size:13px;outline:none;user-select:text;-webkit-user-select:text}
+#shareBtn:focus-visible,#share :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.shared :is(#tools,#lookBtn,.sock.v,.rz){display:none!important}
+.shared #boardBtn{pointer-events:none}
+.shared #boardBtn svg{display:none}
+.shared #vp,.shared .nh,.shared .nb{cursor:grab}
+.shared #vp.panning *{cursor:grabbing}
 </style>
 </head>
 <body>

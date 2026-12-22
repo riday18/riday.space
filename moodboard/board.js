@@ -334,6 +334,7 @@ function addNode(o) {
   return n;
 }
 function select(ids, add) {
+  if (readOnly) return;   // view-only: nothing to edit, dragging anywhere moves the board
   if (!add) sel.clear();
   ids.forEach(id => sel.add(id));
   selEdge = null;
@@ -931,7 +932,7 @@ vp.addEventListener('pointerdown', e => {
   try { vp.setPointerCapture(e.pointerId); } catch (er) { }
   if (e.button === 1 || space || tool === 'hand' || (e.button === 0 && e.altKey && !n)) { drag = { mode: 'pan', sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y }; vp.classList.add('panning'); return; }
   if (e.button !== 0) return;
-  if (readOnly) { if (n) select([n.id], e.shiftKey); else { drag = { mode: 'pan', sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y }; vp.classList.add('panning'); select([]); } return; }
+  if (readOnly) { drag = { mode: 'pan', sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y }; vp.classList.add('panning'); return; }
   if (tool === 'pick') {
     if (n && (n.type === 'image' || n.type === 'video')) sampleAt(n, e.clientX, e.clientY).then(hex => applyPicked(hex, n, toWorld(e.clientX, e.clientY))).catch(() => toast('That image hasn’t loaded yet.'));
     else if (n && n.type === 'color') applyPicked(n.hex, null, toWorld(e.clientX, e.clientY));
@@ -1682,7 +1683,7 @@ function setBoard(b) {
   topZ = Math.max(1, ...board.nodes.map(n => n.z || 0));
   $('#boardName').textContent = board.name;
   document.title = board.name + ' · Moodboard';
-  lsSet('moodboard-last', board.id);
+  if (!readOnly) lsSet('moodboard-last', board.id);
   migrateEdges();
   if (board.view && board.view.z) { Object.assign(view, board.view); applyView(); } else fitView();
   renderAll(); resetHistory();

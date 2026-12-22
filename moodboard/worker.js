@@ -43,6 +43,25 @@ async function route(req, env, db) {
   const session = async uid => { const t = rand(32); await db.batch([q('DELETE FROM sessions WHERE expires<?', now), q('INSERT INTO sessions(id,uid,expires) VALUES(?,?,?)', await sha(t), uid, now + 60 * DAY)]); return cookie(t, 60 * 86400); };
   const pub = async u => ({ id: u.id, name: u.name, role: u.role, status: u.status, ...(u.role === 'owner' ? { pending: (await q("SELECT count(*) c FROM users WHERE status='pending'").first()).c } : {}) });
 
+  const serve = async f => {
+    let a = 0, z = f.size - 1, status = 200;
+    const h = { 'content-type': f.type, 'cache-control': 'private, max-age=31536000, immutable', 'accept-ranges': 'bytes', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox", 'cross-origin-resource-policy': 'same-origin' };
+    const r = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get('range') || '');
+    if (r && (r[1] || r[2])) {
+      if (r[1]) { a = +r[1]; if (r[2]) z = Math.min(z, +r[2]); } else a = Math.max(0, f.size - +r[2]);
+      if (a > z) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${f.size}` } });
+      z = Math.min(z, a + 4 * CHUNK - 1); status = 206; h['content-range'] = `bytes ${a}-${z}/${f.size}`;
+    }
+    h['content-length'] = String(z - a + 1);
+    let n = Math.floor(a / CHUNK);
+    const last = Math.floor(z / CHUNK);
+    const piece = async i => { const c = await q('SELECT data FROM chunks WHERE file=? AND n=?', f.id, i).first(); if (!c) throw new Fail(404, 'not_found'); const b = Buffer.from(c.data, 'base64'), s = i * CHUNK; return new Uint8Array(b.subarray(Math.max(0, a - s), Math.min(b.length, z - s + 1))); };
+    const first = await piece(n);
+    const { readable, writable } = new FixedLengthStream(z - a + 1), w = writable.getWriter();
+    (async () => { await w.write(first); while (++n <= last) await w.write(await piece(n)); await w.close(); })().catch(e => w.abort(e).catch(() => { }));
+    return new Response(readable, { status, headers: h });
+  };
+
   /* ---- signed out ---- */
   if (p[0] === 'signup' && m === 'POST') {
     const b = await body(req), name = String(b.name || '').trim();
@@ -73,6 +92,16 @@ async function route(req, env, db) {
     const [salt, hash] = await passFields(b.key);
     await db.batch([q('UPDATE users SET salt=?,hash=? WHERE id=?', salt, hash, l.id), q('DELETE FROM links WHERE uid=?', l.id), q('DELETE FROM sessions WHERE uid=?', l.id)]);
     return json(await pub(l), 200, { 'set-cookie': await session(l.id) });
+  }
+
+  /* ---- view-only links: this one board and the files on it, nothing else, no account needed ---- */
+  if (p[0] === 'shared' && m === 'GET') {
+    const s = /^[0-9a-f]{32}$/.test(p[1] || '') && await q("SELECT b.uid,b.ver,b.updated,b.doc FROM shares s JOIN boards b ON b.uid=s.uid AND b.id=s.board JOIN users u ON u.id=s.uid WHERE s.id=? AND u.status='ok'", p[1]).first();
+    if (!s) throw new Fail(404, 'not_found');
+    if (!p[2]) return json(+url.searchParams.get('ver') === s.ver ? { ver: s.ver } : { ver: s.ver, data: { ...JSON.parse(s.doc), updated: s.updated } });
+    const f = /^[0-9a-f]{32}$/.test(p[2]) && s.doc.includes(p[2]) && await q('SELECT * FROM files WHERE id=? AND uid=?', p[2], s.uid).first();
+    if (!f) throw new Fail(404, 'not_found');
+    return serve(f);
   }
 
   /* ---- who is this ---- */
@@ -106,7 +135,7 @@ async function route(req, env, db) {
     if (act === 'approve') await q("UPDATE users SET status='ok' WHERE id=?", t.id).run();
     else if (act === 'block' && t.status === 'ok') await db.batch([q("UPDATE users SET status='off' WHERE id=?", t.id), q('DELETE FROM sessions WHERE uid=?', t.id), q('DELETE FROM links WHERE uid=?', t.id)]);
     else if (act === 'link' && t.status === 'ok') { const k = rand(24); await db.batch([q('DELETE FROM links WHERE uid=?', t.id), q('INSERT INTO links(id,uid,expires) VALUES(?,?,?)', await sha(k), t.id, now + 2 * DAY)]); return json({ link: `${url.origin}/moodboard/#set=${k}` }); }
-    else if (act === 'delete' && t.status !== 'ok') await db.batch(['DELETE FROM chunks WHERE uid=?', 'DELETE FROM files WHERE uid=?', 'DELETE FROM boards WHERE uid=?', 'DELETE FROM sessions WHERE uid=?', 'DELETE FROM links WHERE uid=?', 'DELETE FROM users WHERE id=?'].map(s => q(s, t.id)));
+    else if (act === 'delete' && t.status !== 'ok') await db.batch(['DELETE FROM chunks WHERE uid=?', 'DELETE FROM files WHERE uid=?', 'DELETE FROM shares WHERE uid=?', 'DELETE FROM boards WHERE uid=?', 'DELETE FROM sessions WHERE uid=?', 'DELETE FROM links WHERE uid=?', 'DELETE FROM users WHERE id=?'].map(s => q(s, t.id)));
     else throw new Fail(400, 'bad_request');
     return json({ ok: 1 });
   }
@@ -122,6 +151,12 @@ async function route(req, env, db) {
     const id = p[1];
     if (!id && m === 'GET') return json({ boards: (await q('SELECT id,name,updated,count FROM boards WHERE uid=? ORDER BY updated DESC', me.id).all()).results });
     if (!isId(id)) throw new Fail(404, 'not_found');
+    if (p[2] === 'share') {
+      if (m === 'POST') await q('INSERT INTO shares(id,uid,board,created) SELECT ?,uid,id,? FROM boards WHERE uid=? AND id=? ON CONFLICT DO NOTHING', rand(16), now, me.id, id).run();
+      if (m === 'DELETE') await q('DELETE FROM shares WHERE uid=? AND board=?', me.id, id).run();
+      const s = await q('SELECT id FROM shares WHERE uid=? AND board=?', me.id, id).first();
+      return json({ link: s ? `${url.origin}/moodboard/#view=${s.id}` : null });
+    }
     if (m === 'GET') {
       const r = await q('SELECT ver,updated,doc,view FROM boards WHERE uid=? AND id=?', me.id, id).first();
       return json(r ? { ver: r.ver, data: { ...JSON.parse(r.doc), updated: r.updated, view: JSON.parse(r.view || 'null') || undefined } } : { ver: 0 });
@@ -141,7 +176,7 @@ async function route(req, env, db) {
       return json({ ver: r.ver });
     }
     if (m === 'PATCH') { const { view: v } = await body(req); await q('UPDATE boards SET view=? WHERE uid=? AND id=?', JSON.stringify({ x: +v.x || 0, y: +v.y || 0, z: +v.z || 1 }), me.id, id).run(); return json({ ok: 1 }); }
-    if (m === 'DELETE') { await q('DELETE FROM boards WHERE uid=? AND id=?', me.id, id).run(); return json({ ok: 1 }); }
+    if (m === 'DELETE') { await db.batch([q('DELETE FROM shares WHERE uid=? AND board=?', me.id, id), q('DELETE FROM boards WHERE uid=? AND id=?', me.id, id)]); return json({ ok: 1 }); }
   }
 
   /* ---- files: announced first, then sent in pieces ---- */
@@ -172,24 +207,7 @@ async function route(req, env, db) {
       await q('INSERT OR REPLACE INTO chunks(file,n,uid,data) VALUES(?,?,?,?)', f.id, n, me.id, Buffer.from(d).toString('base64')).run();
       return json({ ok: 1 });
     }
-    if (m === 'GET') {
-      let a = 0, z = f.size - 1, status = 200;
-      const h = { 'content-type': f.type, 'cache-control': 'private, max-age=31536000, immutable', 'accept-ranges': 'bytes', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox", 'cross-origin-resource-policy': 'same-origin' };
-      const r = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get('range') || '');
-      if (r && (r[1] || r[2])) {
-        if (r[1]) { a = +r[1]; if (r[2]) z = Math.min(z, +r[2]); } else a = Math.max(0, f.size - +r[2]);
-        if (a > z) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${f.size}` } });
-        z = Math.min(z, a + 4 * CHUNK - 1); status = 206; h['content-range'] = `bytes ${a}-${z}/${f.size}`;
-      }
-      h['content-length'] = String(z - a + 1);
-      let n = Math.floor(a / CHUNK);
-      const last = Math.floor(z / CHUNK);
-      const piece = async i => { const c = await q('SELECT data FROM chunks WHERE file=? AND n=?', f.id, i).first(); if (!c) throw new Fail(404, 'not_found'); const b = Buffer.from(c.data, 'base64'), s = i * CHUNK; return new Uint8Array(b.subarray(Math.max(0, a - s), Math.min(b.length, z - s + 1))); };
-      const first = await piece(n);
-      const { readable, writable } = new FixedLengthStream(z - a + 1), w = writable.getWriter();
-      (async () => { await w.write(first); while (++n <= last) await w.write(await piece(n)); await w.close(); })().catch(e => w.abort(e).catch(() => { }));
-      return new Response(readable, { status, headers: h });
-    }
+    if (m === 'GET') return serve(f);
   }
   throw new Fail(404, 'not_found');
 }

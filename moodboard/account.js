@@ -149,6 +149,35 @@ async function people() {
   draw(); load();
 }
 
+/* ---------- share: a link that shows one board and can't change it ---------- */
+let openId = null;
+const share = document.createElement('button');
+share.id = 'shareBtn'; share.className = 'btn'; share.textContent = 'Share'; share.hidden = true; share.setAttribute('aria-haspopup', 'true');
+$('#top').insertBefore(share, btn);
+const sharePop = document.createElement('div');
+sharePop.id = 'share'; sharePop.className = 'glass'; sharePop.hidden = true;
+$('#app').appendChild(sharePop);
+async function drawShare(method = 'GET') {
+  const id = openId;
+  let link, err = '';
+  try { link = (await authed(`boards/${id}/share`, { method })).link; } catch (e) { err = WHY.unavailable; }
+  if (id !== openId) return;
+  sharePop.innerHTML = err ? `<div class="ge" role="alert">${err}</div>` : link
+    ? `<p>Anyone with this link can see this board and your later changes. They can’t edit it.</p><input readonly aria-label="View-only link" value="${esc(link)}"><div class="row"><button class="btn pri" id="sC">Copy link</button><button class="btn dan" id="sX">Turn off link</button></div>`
+    : '<p>Make a link that lets anyone see this board without an account. They can’t edit it or see your other boards.</p><button class="btn pri" id="sN">Create view-only link</button>';
+  const on = (s, f) => { const el = sharePop.querySelector(s); if (el) el.onclick = f; };
+  on('input', e => e.target.select());
+  on('#sN', () => drawShare('POST'));
+  on('#sX', () => drawShare('DELETE'));
+  on('#sC', async e => { const b = e.target; try { await navigator.clipboard.writeText(link); b.textContent = 'Copied'; } catch (x) { sharePop.querySelector('input').select(); } });
+}
+share.onclick = () => {
+  if (!sharePop.hidden) { sharePop.hidden = true; return; }
+  const r = share.getBoundingClientRect(); sharePop.style.left = Math.max(8, Math.min(r.left, innerWidth - 308)) + 'px'; sharePop.style.top = r.bottom + 12 + 'px';
+  sharePop.innerHTML = '<p>Loading…</p>'; sharePop.hidden = false; drawShare();
+};
+document.addEventListener('pointerdown', e => { if (!sharePop.contains(e.target) && e.target !== share) sharePop.hidden = true; });
+
 /* ---------- boards and files, in the shape board.js expects ---------- */
 const ver = new Map(), last = new Map();   // board id -> saved version this tab works from, and its content
 const snap = (id, d, v) => ({ id, exists: !!d, data: () => d, stale: () => (ver.get(id) || 0) > v });
@@ -165,6 +194,7 @@ const db = {
       update: d => authed('boards/' + id, { method: 'PATCH', body: d }),
       delete: async () => { await authed('boards/' + id, { method: 'DELETE' }); ver.delete(id); },
       onSnapshot: cb => {
+        openId = id; share.hidden = false; sharePop.hidden = true;
         let on = true, t = 0, seen = ver.get(id) || 0, going = false;
         const tick = async () => {
           clearTimeout(t); if (!on || going) return; going = true;
@@ -196,6 +226,35 @@ const assets = {
   }
 };
 const downloads = { save: async ({ filename, data }) => { const a = document.createElement('a'); a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data])); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 30000); } };
+
+/* opened from a view-only link: show that one board, no sign-in */
+const token = (/[#&]view=([0-9a-f]{32})/.exec(location.hash) || [])[1];
+function viewer() {
+  const path = 'shared/' + token, id = 'shared', one = (d, v) => ({ id, exists: true, data: () => d, stale: () => false, v });
+  const dead = () => { box.innerHTML = '<div class="gc glass"><h1>This link doesn’t work any more</h1><p>It was turned off, or the board was deleted. Ask the person who sent it for a new one.</p></div>'; box.hidden = false; };
+  let first;
+  const get = () => first = first || call(path).then(r => one(r.data, r.ver));
+  const views = {
+    collection: () => ({ get: async () => ({ docs: [await get()] }) }),
+    doc: () => ({ get, onSnapshot: cb => {
+      let v = 0; get().then(s => { v = s.v; });
+      const t = setInterval(async () => {
+        if (document.hidden) return;
+        try { const r = await call(path + '?ver=' + v); if (r.data) { v = r.ver; cb(one(r.data, v)); } }
+        catch (e) { if (e.status === 404) { clearInterval(t); dead(); } }
+      }, 15000);
+      return () => clearInterval(t);
+    } })
+  };
+  $('#app').classList.add('shared');
+  $('#loading').textContent = 'Loading the board…';
+  window.MOODBOARD = { ready, files: API + path + '/' };
+  window.claude = { use: async n => ({ db: views, user: { can: async () => false } })[n] || null };
+  get().then(letIn, e => { if (e.status === 404) { $('#loading').hidden = true; dead(); } else { $('#loading').textContent = 'Couldn’t reach the board. Trying again…'; setTimeout(() => location.reload(), 5000); } });
+}
+window.addEventListener('hashchange', () => { if (/[#&]view=/.test(location.hash) || token) location.reload(); });
+if (token) return viewer();
+
 window.MOODBOARD = { ready, files: API + 'file/' };
 window.claude = { use: async n => ({ db, assets, downloads, user: { can: async () => true } })[n] || null };
 gate().then(() => { $('#loading').hidden = false; letIn(); });
