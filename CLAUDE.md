@@ -68,3 +68,10 @@ Personal portfolio for Riday Raheja, a 3D artist (product visualization, motion 
 - Anyone can ask for an account with a username and password; Riday (role `owner`) approves them under the round button, People. Boards and files are private to each account.
 - Each board has its own look (`board.look`: background, pattern, corners, node names, wires), set from the palette button; presets are `LOOKS` in `board.js`. Pictures can carry words (`cap`, `capSize`).
 - Share button: one view-only link per board (`/moodboard/#view=<token>`, D1 table `shares`), no account needed. The Worker's `shared/` route only gives that board and the files on it; turning the link off kills it for good (a new one gets a new token).
+
+## Visuals and prospect pages (/visuals, /for/brand-name)
+
+- `/visuals` shows four campaigns for invented brands, 8 assets each, from `content/visuals.json` (admin: Visuals page). Empty slots draw a marked placeholder.
+- `for/_template` is the prospect page; `.assetsignore` keeps the template itself off the site. Copying steps are in README. It shows 2 or 3 concept images, then one campaign.
+- `visuals/visuals.js` and `visuals/visuals.css` serve both. `_headers` keeps everything under `/for/` out of search.
+- Always say the brands are invented, and that prospect images are an unsolicited concept.

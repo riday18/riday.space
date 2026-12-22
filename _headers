@@ -1,0 +1,3 @@
+# Prospect pages and their images stay out of search
+/for/*
+  X-Robots-Tag: noindex, nofollow
