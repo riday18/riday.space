@@ -16,7 +16,7 @@ Personal portfolio for Riday Raheja, a 3D artist (product visualization, motion 
 - Source of truth: Figma file https://www.figma.com/design/gOoVYw4R4R1XV59BMonLDO/website
   - Frame "home page" (2:3): landing page.
   - Frame "Animations" (11:7): collage tiles and the hover state.
-- One screen, pinned while you scroll: the desk scrolls away and the collage turns into a grid (see below). The about and contact sections were removed in Nov 2026; Riday has a plan to bring them back in another form. Their data is still in `content/experience.json` and `site.json`, and the old version is on the `backup-before-scroll-grid` branch. The navbar "about" / "contact" links currently go nowhere.
+- The first screen is pinned while you scroll: the desk scrolls away and the collage turns into a grid (see below). The about and contact sections follow it; their text comes from `content/experience.json` and `site.json`.
 - Black background, Inter. Navbar: 111px black bar (at 1920 wide) with `box-shadow: 0 4px 59.2px rgba(255,255,255,0.25)`; links "work / about / contact" left, glowing "riday.space" logo centred (Inter Black, white text-shadow), Instagram / LinkedIn / Mail icons right. Active link glows.
 - The intro text sits on the desk's main monitor. No profile photo for now: without one the text fills the monitor; adding a photo in the admin brings back the photo + text layout.
 - Sizes scale from the 1920px Figma frame using clamp().
@@ -51,7 +51,7 @@ Personal portfolio for Riday Raheja, a 3D artist (product visualization, motion 
 
 ## Content rules
 
-- About section (currently removed, see above): short bio, design roles list (Spalba, Swadesh, Designbox), then an operations block (Katalyst Sports, Legends League Cricket). Roughly 65% weight on 3D/design, 35% on operations.
+- About section: short bio, design roles list (Spalba, Swadesh, Designbox), then an operations block (Katalyst Sports, Legends League Cricket). Roughly 65% weight on 3D/design, 35% on operations.
 - The site is a showcase of past work. The only call to action was the message bubble ("Do you like my style? Let’s work together."), now hidden at Riday's request. No pricing or "available for commissions" banners.
 
 ## Still to do
