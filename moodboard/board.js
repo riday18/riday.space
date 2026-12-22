@@ -91,9 +91,11 @@ function sig(n) { const { x, y, w, h, z, title, outs, ins, collapsed, ...rest } 
    drag a wire from it or drop one on it. ---------- */
 const ROW = 22;
 const SOCK_NAME = { image: 'Image', video: 'Video', lottie: 'Animation', model: 'Model', note: 'Text', text: 'Text', link: 'Link', palette: 'Colors', color: 'Color', draw: 'Sketch' };
-const outsH = n => n.outs && n.outs.length ? n.outs.length * ROW + 4 : 0;
+/* with small-tag or hidden names, the wire rows sit on top of the picture and take no height */
+const overlay = () => !!(board && board.look && board.look.head && board.look.head !== 'bar');
+const outsH = n => !overlay() && n.outs && n.outs.length ? n.outs.length * ROW + 4 : 0;
 const insH = n => n.ins && n.ins.length ? n.ins.length * ROW + 4 : 0;
-const rowsH = n => outsH(n) + insH(n);
+const rowsH = n => overlay() ? 0 : outsH(n) + insH(n);
 const sid6 = () => 's' + Math.random().toString(36).slice(2, 8);
 function addSocket(n, side, name) {
   const key = side === 'out' ? 'outs' : 'ins', before = rowsH(n);
@@ -894,6 +896,7 @@ function setTool(t) {
   if (tool === 'draw' && t !== 'draw') { sketchId = null; cancelInk(); }
   tool = t;
   vp.className = 'tool-' + (['note', 'text', 'link', 'palette', 'section'].includes(t) ? 'place' : t) + (t === 'draw' && pen.erase ? ' erasing' : '');
+  if (board) applyLook();
   $('#tip').hidden = true;
   if (t === 'draw') { const one = sel.size === 1 ? byId([...sel][0]) : null; if (one && one.type === 'palette' && one.colors && one.colors.length) pen.swatches = one.colors.slice(0, 8); if (one && one.type === 'draw') sketchId = one.id; }
   renderTools(); renderDrawbar();
@@ -1543,7 +1546,10 @@ function applyLook() {
 }
 const lookEl = $('#look');
 function openLook() { select([]); lookEl.hidden = false; renderLook(); }
-function setLook(l) { board.look = cleanLook(l); applyLook(); renderWires(); scheduleSave(); renderLook(); }
+function setLook(l) {
+  const was = overlay(), h0 = new Map(board.nodes.map(n => [n.id, rowsH(n)])); board.look = cleanLook(l);
+  if (overlay() !== was) board.nodes.forEach(n => { if (n.type !== 'section') { n.h += rowsH(n) - h0.get(n.id); renderNode(n); } });
+  applyLook(); renderWires(); scheduleSave(); renderLook(); }
 function renderLook() {
   const l = lookOf(board), seg = (k, items) => `<div class="seg" role="group">${items.map(([v, t]) => `<button data-k="${k}" data-v='${JSON.stringify(v)}' aria-pressed="${l[k] === v}">${t}</button>`).join('')}</div>`;
   const same = o => canon(cleanLook(o) || 0) === canon(cleanLook(l) || 0);
