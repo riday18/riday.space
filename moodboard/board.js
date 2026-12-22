@@ -281,6 +281,9 @@ function renderWires() {
   });
   if (tempWire) s += `<path class="temp" d="${wirePath(tempWire.a, tempWire.b)}" stroke="${tempWire.col}"/>`;
   wiresSvg.innerHTML = s;
+  /* faint over pictures: the front copy is see-through, this full-strength copy behind the pictures fills the gaps */
+  const back = $('#wiresBack'), fade = lookOf(board).front === 'fade';
+  back.style.cssText = wiresSvg.style.cssText; back.innerHTML = fade ? s.replace(/<path class="hit"[^>]*>/g, '') : '';
   board.nodes.forEach(n => { const rec = els.get(n.id); if (rec && n.type !== 'section') syncSockets(n, rec); });
 }
 /* old boards stored plain node-to-node wires: give each one a pair of named sockets */
@@ -1519,7 +1522,7 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = fal
 
 /* ============================== the look of a board (saved with that board) ============================== */
 const LOOK0 = { bg: '#262624', grid: 'dots', corner: 8, head: 'bar', wire: 'curve', wirec: 'type', front: false };
-const LOOK_OK = { grid: ['dots', 'lines', 'none'], corner: [0, 8, 18], head: ['bar', 'tag', 'hide'], wire: ['curve', 'straight', 'step', 'none'], wirec: ['type', 'plain'], front: [true, false] };
+const LOOK_OK = { grid: ['dots', 'lines', 'none'], corner: [0, 8, 18], head: ['bar', 'tag', 'hide'], wire: ['curve', 'straight', 'step', 'none'], wirec: ['type', 'plain'], front: [true, false, 'fade'] };
 const LOOKS = [
   ['Studio', {}],
   ['Collage', { bg: '#000000', grid: 'none', corner: 0, head: 'tag', wirec: 'plain', front: true }],
@@ -1543,7 +1546,7 @@ function applyLook() {
   st.setProperty('--bg', l.bg); st.setProperty('--r', l.corner + 'px'); st.setProperty('--ri', Math.max(0, l.corner - 1) + 'px');
   st.setProperty('--wire', light ? '#16181a' : '#ffffff'); st.setProperty('--ink', light ? '#141617' : '#ecebe8');
   st.backgroundImage = l.grid === 'none' ? 'none' : l.grid === 'lines' ? `linear-gradient(${mark} 1px,transparent 1px),linear-gradient(90deg,${mark} 1px,transparent 1px)` : l.bg === LOOK0.bg ? '' : `radial-gradient(${mark} 1.2px,transparent 1.3px)`;
-  for (const [c, on] of [['light', light], ['hd-tag', l.head === 'tag'], ['hd-hide', l.head === 'hide'], ['wc-plain', l.wirec === 'plain'], ['wr-none', l.wire === 'none'], ['wr-front', l.front]]) vp.classList.toggle(c, on);
+  for (const [c, on] of [['light', light], ['hd-tag', l.head === 'tag'], ['hd-hide', l.head === 'hide'], ['wc-plain', l.wirec === 'plain'], ['wr-none', l.wire === 'none'], ['wr-front', l.front], ['wr-fade', l.front === 'fade']]) vp.classList.toggle(c, on);
 }
 const lookEl = $('#look');
 function openLook() { select([]); lookEl.hidden = false; renderLook(); }
@@ -1564,7 +1567,7 @@ function renderLook() {
     <div class="f"><span>Corners</span>${seg('corner', [[0, 'Square'], [8, 'Soft'], [18, 'Round']])}</div>
     <div class="f"><span>Node names</span>${seg('head', [['bar', 'Bar'], ['tag', 'Small tag'], ['hide', 'On hover']])}</div>
     <div class="f"><span>Wires</span>${seg('wire', [['curve', 'Curved'], ['straight', 'Straight'], ['step', 'Stepped'], ['none', 'Hidden']])}</div>
-    ${l.wire === 'none' ? '' : `<div class="f"><span>Wire colour</span>${seg('wirec', [['type', 'By type'], ['plain', lumOf(l.bg) > .42 ? 'Black' : 'White']])}</div><div class="f"><span>Wires go</span>${seg('front', [[false, 'Behind pictures'], [true, 'Over pictures']])}</div>`}`;
+    ${l.wire === 'none' ? '' : `<div class="f"><span>Wire colour</span>${seg('wirec', [['type', 'By type'], ['plain', lumOf(l.bg) > .42 ? 'Black' : 'White']])}</div><div class="f"><span>Wires and pictures</span>${seg('front', [[false, 'Behind'], ['fade', 'Faint over'], [true, 'Over']])}</div>`}`;
   $('#lkX').onclick = () => { lookEl.hidden = true; };
   lookEl.querySelectorAll('[data-i]').forEach(b => b.onclick = () => setLook(LOOKS[+b.dataset.i][1]));
   lookEl.querySelectorAll('[data-k]').forEach(b => b.onclick = () => setLook({ ...l, [b.dataset.k]: JSON.parse(b.dataset.v) }));
