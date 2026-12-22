@@ -488,6 +488,50 @@
         }
       ],
       "relevance": 5
+    },
+    {
+      "title": "Lamp Product Renders for a Client",
+      "year": "2024",
+      "category": "Product and commercial",
+      "summary": "",
+      "role": "",
+      "tools": "Blender, After Effects, Photoshop",
+      "cover": "/uploads/lamp-product-renders-for-a-client/01.webp",
+      "preview": "/uploads/lamp-product-renders-for-a-client/preview.webp",
+      "description": "",
+      "media": [
+        {
+          "type": "Image",
+          "image": "/uploads/lamp-product-renders-for-a-client/01.webp",
+          "caption": ""
+        },
+        {
+          "type": "Video file",
+          "file": "/uploads/lamp-product-renders-for-a-client/video-1.mp4",
+          "caption": ""
+        },
+        {
+          "type": "Image",
+          "image": "/uploads/lamp-product-renders-for-a-client/02.webp",
+          "caption": ""
+        },
+        {
+          "type": "Image",
+          "image": "/uploads/lamp-product-renders-for-a-client/03.webp",
+          "caption": ""
+        },
+        {
+          "type": "Image",
+          "image": "/uploads/lamp-product-renders-for-a-client/04.webp",
+          "caption": ""
+        },
+        {
+          "type": "Image",
+          "image": "/uploads/lamp-product-renders-for-a-client/05.webp",
+          "caption": ""
+        }
+      ],
+      "relevance": 7
     }
   ]
 }
