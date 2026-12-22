@@ -76,14 +76,14 @@
     });
   }
 
-  Promise.all([load("site"), load("projects")])
-    .then(function (d) { start(d[0] || {}, (d[1] && d[1].projects) || []); })
+  Promise.all([load("site"), load("projects"), load("experience")])
+    .then(function (d) { start(d[0] || {}, (d[1] && d[1].projects) || [], (d[2] && d[2].entries) || []); })
     .catch(function (e) {
       document.body.insertAdjacentHTML("afterbegin",
         '<p style="padding:8rem 1.5rem 0">The site content could not load. If you opened this file directly, run a local server instead (see README). ' + esc(e.message) + "</p>");
     });
 
-  function start(site, projects) {
+  function start(site, projects, entries) {
     var scene = Object.assign({}, DEFAULT_SCENE, site.scene || {});
     var opts = Object.assign({}, DEFAULT_COLLAGE, site.collage || {});
     var domain = site.domain || "riday.space";
@@ -93,7 +93,7 @@
       p.relevance = clamp(num(p.relevance, 5), 1, 10);
     });
 
-    /* ---------- text and nav (about and contact are off the page for now) ---------- */
+    /* ---------- text, nav, about, contact ---------- */
     document.title = domain;
     $("#nav-logo").textContent = domain;
 
@@ -101,9 +101,11 @@
     if (site.instagram) socials.push({ k: "instagram", href: "https://instagram.com/" + encodeURIComponent(String(site.instagram).replace(/^@/, "")), label: "Instagram" });
     if (site.linkedin) socials.push({ k: "linkedin", href: site.linkedin, label: "LinkedIn" });
     if (site.email) socials.push({ k: "mail", href: "mailto:" + site.email, label: "Email" });
-    $("#nav-social").innerHTML = socials.map(function (s) {
+    var socialHTML = socials.map(function (s) {
       return '<a href="' + esc(s.href) + '" aria-label="' + s.label + '"' + (s.k === "mail" ? "" : ' rel="noopener" target="_blank"') + ">" + ICONS[s.k] + "</a>";
     }).join("");
+    $("#nav-social").innerHTML = socialHTML;
+    $("#contact-social").innerHTML = socialHTML;
 
     var photo = $("#intro-photo");
     if (site.photo) photo.innerHTML = '<img src="' + esc(site.photo) + '" alt="' + esc(site.name || "") + '">';
@@ -111,8 +113,33 @@
     $("#screen-text").textContent = site.intro || "";
     if (site.photo) $("#screen-photo").innerHTML = '<img src="' + esc(site.photo) + '" alt="">';
 
+    $("#about-lead").textContent = site.about || "";
+    $("#ops-intro").textContent = site.operations_intro || "";
+    $("#roles").innerHTML = entries.filter(function (e) { return e.group === "design"; }).map(function (e) {
+      return "<li><strong>" + esc(e.org) + "</strong><span>" + esc(e.role) + "</span><span>" + esc(e.dates) + "</span></li>";
+    }).join("");
+    $("#ops-list").innerHTML = entries.filter(function (e) { return e.group === "operations"; }).map(function (e) {
+      var meta = [e.place, e.dates, e.tag].filter(Boolean).map(esc).join(", ");
+      return '<article class="op"><div><h4>' + esc(e.org) + '</h4><p class="op-role">' + esc(e.role) +
+        '</p><p class="op-meta">' + meta + "</p></div><ul>" +
+        (e.points || []).map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul></article>";
+    }).join("");
+
+    var mail = $("#contact-mail");
+    mail.href = "mailto:" + (site.email || "");
+    mail.textContent = site.email || "";
+    $("#contact-meta").textContent = site.location || "";
+
+    /* active nav link: the section crossing the middle of the screen */
     var navLinks = Array.prototype.slice.call(document.querySelectorAll(".nav-links a, .screen-nav a"));
-    navLinks.forEach(function (a) { a.setAttribute("aria-current", a.getAttribute("data-section") === "work" ? "true" : "false"); });
+    function setActive(id) { navLinks.forEach(function (a) { a.setAttribute("aria-current", a.getAttribute("data-section") === id ? "true" : "false"); }); }
+    setActive("work");
+    if ("IntersectionObserver" in window) {
+      var io = new IntersectionObserver(function (list) {
+        list.forEach(function (en) { if (en.isIntersecting) setActive(en.target.id); });
+      }, { rootMargin: "-50% 0px -50% 0px" });
+      ["work", "about", "contact"].forEach(function (id) { io.observe(document.getElementById(id)); });
+    }
 
     /* "let's work together" message bubble: built now so the grid can make room for it,
        then positioned by the scroll animation (see showBubble) */
@@ -843,6 +870,8 @@
       return sceneReady;
     }).then(function () {
       render(true);
+      /* the scroll track only gets its height now, so a direct link to a section lands here */
+      if (/^#(about|contact)$/.test(location.hash)) $(location.hash).scrollIntoView({ behavior: "instant" });
       reveal();
       startLoop();
       if (/[?&]tune\b/.test(location.search)) buildTuner();
