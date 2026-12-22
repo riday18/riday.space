@@ -35,6 +35,17 @@ A fast, free-to-host site with a web admin for adding projects.
 - **Falloff strength** sets how fast images shrink away from the monitor. **Falloff curve** sets the shape: below 1 shrinks fast then levels off, above 1 stays big then drops. **Smallest size** is the floor.
 - **Randomness** shuffles order, size and position a little. **Layout number** picks a different arrangement with the same settings.
 
+## The visuals page (riday.space/visuals)
+
+In the admin, open Visuals page, then Campaigns, and upload each image into its slot. Empty slots show a marked placeholder. When every campaign is finished, delete the `robots` line in `visuals/index.html` so search engines can find the page.
+
+## Prospect pages (riday.space/for/brand-name)
+
+1. Copy the folder `for/_template` to `for/brand-name`.
+2. Replace `1.webp`, `2.webp` and `3.webp` with the concept images, keeping those file names. For two images, delete the last `<figure>` in `index.html`.
+3. In `index.html`, replace every `Brand Name`, and set `data-campaign` to the closest campaign (Zero, Deez, Jury or Blink).
+4. Push to `main`. The page is hidden from search, but anyone with the address can open it, and anyone can see its files on GitHub while this repository is public.
+
 ## Adding your desk animation
 
 1. Export the desk animation as an animated `.webp` that plays once (not looping), with the monitor in the middle.

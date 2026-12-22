@@ -1,0 +1,32 @@
+{
+  "campaigns": [
+    {
+      "name": "Zero",
+      "category": "Beauty and skincare",
+      "text": "A moisturiser bottle with a printed label. The hard parts are the glass, the liquid and the small label text.",
+      "hero": "", "hero_tall": "", "source": "", "final": "", "clip": "",
+      "packshot_1": "", "packshot_2": "", "macro": "", "lifestyle_1": "", "lifestyle_2": ""
+    },
+    {
+      "name": "Deez",
+      "category": "Food and drink",
+      "text": "A bag of speciality coffee with loose beans. The hard parts are the matte paper, the printed label and the beans.",
+      "hero": "", "hero_tall": "", "source": "", "final": "", "clip": "",
+      "packshot_1": "", "packshot_2": "", "macro": "", "lifestyle_1": "", "lifestyle_2": ""
+    },
+    {
+      "name": "Jury",
+      "category": "Jewellery",
+      "text": "Gold jewellery set with a stone. The hard parts are the polished metal, the reflections in the stone and the close-up detail.",
+      "hero": "", "hero_tall": "", "source": "", "final": "", "clip": "",
+      "packshot_1": "", "packshot_2": "", "macro": "", "lifestyle_1": "", "lifestyle_2": ""
+    },
+    {
+      "name": "Blink",
+      "category": "Home and lighting",
+      "text": "A table lamp made of stacked glass fins. The hard part is an object that lights the room it stands in.",
+      "hero": "", "hero_tall": "", "source": "", "final": "", "clip": "",
+      "packshot_1": "", "packshot_2": "", "macro": "", "lifestyle_1": "", "lifestyle_2": ""
+    }
+  ]
+}
