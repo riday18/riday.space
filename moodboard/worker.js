@@ -129,7 +129,7 @@ async function route(req, env, db) {
     if (m === 'PUT') {
       const { ver = 0, data } = await body(req, MAX_DOC + 500);
       if (!data || !Array.isArray(data.nodes) || !Array.isArray(data.edges)) throw new Fail(400, 'invalid_argument');
-      const name = String(data.name || 'Untitled board').slice(0, 200), a = [name, now, data.nodes.length, JSON.stringify({ name, nodes: data.nodes, edges: data.edges }), JSON.stringify(data.view || null)];
+      const name = String(data.name || 'Untitled board').slice(0, 200), a = [name, now, data.nodes.length, JSON.stringify({ name, nodes: data.nodes, edges: data.edges, ...(data.look && typeof data.look === 'object' ? { look: data.look } : {}) }), JSON.stringify(data.view || null)];
       if (ver) {
         const r = await q('UPDATE boards SET name=?,updated=?,count=?,doc=?,view=?,ver=ver+1 WHERE uid=? AND id=? AND ver=? RETURNING ver', ...a, me.id, id, ver).first();
         if (r) return json({ ver: r.ver });

@@ -8,7 +8,7 @@
 <title>Moodboard</title>
 <meta name="description" content="A node-based moodboard: images, videos, 3D models, notes and palettes on one canvas.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 html,body{margin:0;padding:0}img{max-width:100%}
 /* VOICE work tool, quiet so the images lead
@@ -138,7 +138,54 @@ input,textarea,select{font:inherit;font-size:16px;color:var(--ink)}
 #vp.tool-draw .node{pointer-events:none}
 .t-lottie .lot{width:100%;height:100%}
 
+/* words on a picture */
+.cap{position:absolute;left:0;right:0;bottom:0;padding:1.5em .42em .36em;font-weight:800;line-height:1;letter-spacing:-.035em;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.72));white-space:pre-wrap;overflow-wrap:anywhere;pointer-events:none;text-wrap:balance}
+
+/* board looks */
+#vp .node{border-radius:var(--r,8px)}
+#vp .nh{border-radius:var(--ri,7px) var(--ri,7px) 0 0}
+#vp .nb,#vp .si{border-radius:0 0 var(--ri,7px) var(--ri,7px)}
+#vp .collapsed .nh{border-radius:var(--ri,7px)}
+#vp.light .t-section .nh b{color:#25292b}
+#vp.light .t-section{border-color:rgba(0,0,0,.35)}
+#vp.wc-plain #wires path:not(.hit){stroke:var(--wire);stroke-width:1.8}
+#vp.wr-none #wires path:not(.temp){display:none}
+#vp.wr-front #wires{z-index:6000}
+#vp:is(.hd-tag,.hd-hide) .bx{background:none;border-color:transparent;box-shadow:none;pointer-events:none}
+#vp:is(.hd-tag,.hd-hide) .bx>*{pointer-events:auto}
+#vp:is(.hd-tag,.hd-hide) .bx.sel,#vp:is(.hd-tag,.hd-hide) .bx.liked{outline:none}
+#vp:is(.hd-tag,.hd-hide) .bx.liked>.nb{outline:3px solid #fff}
+#vp:is(.hd-tag,.hd-hide) .bx.sel>.nb{outline:2px solid var(--sel);outline-offset:1px}
+#vp:is(.hd-tag,.hd-hide) .bx>.nb{border-radius:var(--r)}
+#vp:is(.hd-tag,.hd-hide) .bx>.nh{align-self:flex-start;max-width:100%;border:0;border-radius:0;background:rgba(0,0,0,.82);opacity:0;pointer-events:none;z-index:2}
+#vp:is(.hd-tag,.hd-hide) .bx:is(:hover,.sel)>.nh{opacity:1;pointer-events:auto}
+#vp.hd-tag .bx:is(.t-image,.t-video)>.nh{opacity:1;pointer-events:auto;transform:translateY(26px);height:24px;flex-basis:26px;padding:0 8px;border-radius:var(--r) 0 calc(var(--r)/2) 0}
+#vp.hd-tag .nh b{color:#fff}
+#vp :is(.so,.si):empty{padding:0}
+#vp:is(.hd-tag,.hd-hide) .bx>.so{position:absolute;left:0;right:0;top:26px;background:none;pointer-events:none}
+#vp:is(.hd-tag,.hd-hide) .bx>.si{position:absolute;left:0;right:0;bottom:0;background:none;pointer-events:none}
+#vp:is(.hd-tag,.hd-hide) .bx .sock{pointer-events:auto}
+#vp:is(.hd-tag,.hd-hide) .bx .sl{opacity:0}
+
 /* chrome */
+#look{position:absolute;left:max(12px,env(safe-area-inset-left,0px));top:calc(max(12px,env(safe-area-inset-top,0px)) + 50px);width:292px;max-height:calc(100% - 140px);overflow:auto;padding:12px;z-index:32}
+#look header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:13.5px}
+.lks{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.lks button{padding:0;border:0;background:none;cursor:pointer;text-align:left;font-size:12px;color:var(--mute)}
+.lks svg{display:block;width:100%;border-radius:6px;margin-bottom:4px;box-shadow:0 0 0 1px var(--line)}
+.lks svg svg{border-radius:0;margin:0;box-shadow:none}
+.lks [aria-pressed=true]{color:var(--ink);font-weight:600}
+.lks [aria-pressed=true]>svg{box-shadow:0 0 0 2px var(--accent)}
+.lkbg{display:flex;gap:8px}
+.lkbg button{width:28px;height:28px;border-radius:50%;border:1px solid rgba(255,255,255,.22);cursor:pointer;padding:0}
+.lkbg .on{outline:2px solid var(--ink);outline-offset:2px}
+.seg{display:flex;background:#262624;border:1px solid var(--line);border-radius:8px;padding:2px}
+.seg button{flex:1 1 auto;height:28px;padding:0 6px;border:0;border-radius:6px;background:none;font-size:12px;color:#c9c7c1;cursor:pointer;white-space:nowrap}
+.seg [aria-pressed=true]{background:#4a4943;color:#fff;font-weight:600}
+#look button:focus-visible,#lookBtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#lookBtn{flex:0 0 32px;width:32px;height:32px;display:grid;place-items:center;border:0;background:none;border-radius:8px;cursor:pointer;color:#d4d2cd}
+#lookBtn:hover{background:var(--panel2)}
+@media (max-width:700px){#look{left:max(8px,env(safe-area-inset-left,0px));right:max(8px,env(safe-area-inset-right,0px));top:auto;bottom:calc(max(14px,env(safe-area-inset-bottom,0px)) + 56px);width:auto;max-height:56%}}
 .glass{background:rgba(48,48,46,.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
 #top{position:absolute;left:max(12px,env(safe-area-inset-left,0px));top:max(12px,env(safe-area-inset-top,0px));display:flex;align-items:center;gap:6px;padding:5px;z-index:20}
 #boardBtn{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border:0;background:none;border-radius:8px;cursor:pointer;font-weight:600;font-size:13.5px;max-width:260px}
@@ -307,9 +354,11 @@ input,textarea,select{font:inherit;font-size:16px;color:var(--ink)}
 
   <div id="top" class="glass">
     <button id="boardBtn" aria-haspopup="true" title="Boards"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 17.5h7M17.5 14v7"/></svg><span id="boardName">Untitled board</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m6 9 6 6 6-6"/></svg></button>
+    <button id="lookBtn" title="Look of this board" aria-label="Look of this board"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a9 9 0 1 0 0 18c1.500 0 2-1 2-2 0-1.600-1.200-1.800-1.200-3 0-.900.700-1.500 1.700-1.500H17a4 4 0 0 0 4-4C21 6.300 17 3 12 3z"/><circle cx="7.500" cy="11" r="1"/><circle cx="11" cy="7.300" r="1"/><circle cx="15.800" cy="8.300" r="1"/></svg></button>
     <span id="saveState">Loading…</span>
   </div>
   <div id="menu" class="glass" hidden></div>
+  <div id="look" class="glass" role="dialog" aria-label="Look of this board" hidden></div>
 
   <div id="tools" class="glass" role="toolbar" aria-label="Tools"></div>
   <div id="drawbar" class="glass" hidden></div>

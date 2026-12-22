@@ -138,7 +138,8 @@ function renderNode(n) {
     els.set(n.id, rec);
   }
   const el = rec.el;
-  el.className = 'node t-' + n.type + (sel.has(n.id) ? ' sel' : '') + (n.collapsed ? ' collapsed' : '');
+  el.className = 'node t-' + n.type + (sel.has(n.id) ? ' sel' : '') + (n.collapsed ? ' collapsed' : ['section', 'text', 'draw'].includes(n.type) ? '' : ' bx') + (n.pick === 1 ? ' liked' : n.pick === -1 ? ' nope' : '');
+  el.style.setProperty('--so', outsH(n) + 'px');
   el.style.setProperty('--c', TYPES[n.type].c);
   el.style.left = n.x + 'px'; el.style.top = n.y + 'px';
   el.style.width = n.w + 'px'; el.style.height = n.h + 'px';
@@ -151,7 +152,7 @@ function renderNode(n) {
 }
 
 /* a crop is kept as fractions of the original picture, so it can always be changed or undone */
-const cropCss = n => { const c = n.crop; return c ? ` style="position:absolute;max-width:none;object-fit:fill;width:${100 / c.w}%;height:${100 / c.h}%;left:${-100 * c.x / c.w}%;top:${-100 * c.y / c.h}%"` : ''; };
+const cropCss = n => { const c = n.crop; return c ? ` style="position:absolute;max-width:none;object-fit:cover;width:${100 / c.w}%;height:${100 / c.h}%;left:${-100 * c.x / c.w}%;top:${-100 * c.y / c.h}%"` : ''; };
 function renderBody(n, rec) {
   const body = rec.body;
   body.removeAttribute('contenteditable');
@@ -161,6 +162,7 @@ function renderBody(n, rec) {
     case 'image':
       body.innerHTML = url ? `<img alt="" draggable="false" src="${esc(url)}"${cropCss(n)}>${busy}` : '<div class="miss">Image missing</div>';
       { const im = body.querySelector('img'); if (im) im.onerror = () => { body.innerHTML = '<div class="miss">This image could not be loaded</div>'; }; }
+      if (n.cap) { const c = document.createElement('div'); c.className = 'cap'; c.style.fontSize = clamp(+n.capSize || 34, 10, 240) + 'px'; c.textContent = n.cap; body.appendChild(c); }
       if (n.pick !== undefined) pickButtons(n, rec);
       break;
     case 'video':
@@ -253,7 +255,11 @@ function smoothPath(p, sx = 1, sy = 1, ox = 0, oy = 0) {
 /* wires: a big svg so every wire can be clicked */
 /* the wire layer is sized to just cover the wires, so every wire stays clickable without a giant layer */
 let OX = 0, OY = 0;
-function wirePath(a, b) { const dx = Math.max(50, Math.abs(b.x - a.x) * 0.5); return `M${a.x - OX} ${a.y - OY}C${a.x + dx - OX} ${a.y - OY},${b.x - dx - OX} ${b.y - OY},${b.x - OX} ${b.y - OY}`; }
+function wirePath(a, b) {
+  const w = lookOf(board).wire, x1 = a.x - OX, y1 = a.y - OY, x2 = b.x - OX, y2 = b.y - OY;
+  if (w === 'straight') return `M${x1} ${y1}L${x2} ${y2}`;
+  if (w === 'step') { const m = (x1 + x2) / 2; return `M${x1} ${y1}H${m}V${y2}H${x2}`; }
+  const dx = Math.max(50, Math.abs(b.x - a.x) * 0.5); return `M${a.x - OX} ${a.y - OY}C${a.x + dx - OX} ${a.y - OY},${b.x - dx - OX} ${b.y - OY},${b.x - OX} ${b.y - OY}`; }
 let tempWire = null;
 function renderWires() {
   let s = '';
@@ -731,13 +737,18 @@ function renderInspector() {
     return;
   }
   const n = ns[0], T = TYPES[n.type], ro = readOnly ? 'disabled' : '';
+  setTimeout(() => { const t = $('#iCap'), z = $('#iCapS');
+    if (t) { t.oninput = () => { if (t.value.trim()) n.cap = t.value; else delete n.cap; renderNode(n); }; t.onchange = () => { commit(); renderInspector(); }; }
+    if (z) { z.oninput = () => { n.capSize = +z.value; renderNode(n); }; z.onchange = commit; }
+  }, 0);
   setTimeout(() => { const c = $('#iCrop'), u = $('#iUncrop'); if (c) c.onclick = () => startCrop(n); if (u) u.onclick = () => { startCrop(n, true); }; }, 0);
   let h = `<h3 style="--c:${T.c}"><i></i>${T.label}</h3>
     <label class="f"><span>Name</span><input id="iTitle" value="${esc(n.title)}" ${ro}></label>`;
   if (n.type === 'image' || n.type === 'video') {
     h += `<div class="row"><button class="btn pri" id="iExtract">Extract palette</button><button class="btn" id="iPick">Pick a colour</button></div>
       <p class="hint">Extract makes a palette node wired to this ${n.type}. Pick lets you click anywhere on it to sample a colour.</p>`;
-    if (n.type === 'image' && !readOnly) h += `<div class="row"><button class="btn" id="iCrop">Crop</button>${n.crop ? '<button class="btn" id="iUncrop">Show the whole picture</button>' : ''}</div>`;
+    if (n.type === 'image' && !readOnly) h += `<div class="row"><button class="btn" id="iCrop">Crop</button>${n.crop ? '<button class="btn" id="iUncrop">Show the whole picture</button>' : ''}</div>
+      <label class="f"><span>Words on the picture</span><textarea id="iCap" rows="2">${esc(n.cap)}</textarea></label>${n.cap ? `<label class="f"><span>Size of the words</span><input type="range" id="iCapS" min="12" max="160" value="${+n.capSize || 34}"></label>` : ''}`;
     if (n.uploading) h += `<p class="hint">Uploading…</p>`;
     if (!n.asset && !n.uploading) h += `<p class="hint">This file isn’t saved to the board.</p>`;
   }
@@ -1421,7 +1432,9 @@ function frameSelected() {
 function cutWires(path) {
   if (path.length < 2) return;
   const crosses = (p1, p2, p3, p4) => { const d = (p4.y - p3.y) * (p2.x - p1.x) - (p4.x - p3.x) * (p2.y - p1.y); if (!d) return false; const ua = ((p4.x - p3.x) * (p1.y - p3.y) - (p4.y - p3.y) * (p1.x - p3.x)) / d, ub = ((p2.x - p1.x) * (p1.y - p3.y) - (p2.y - p1.y) * (p1.x - p3.x)) / d; return ua >= 0 && ua <= 1 && ub >= 0 && ub <= 1; };
-  const bez = (a, b) => { const dx = Math.max(50, Math.abs(b.x - a.x) * 0.5), c1 = { x: a.x + dx, y: a.y }, c2 = { x: b.x - dx, y: b.y }, out = []; for (let i = 0; i <= 28; i++) { const t = i / 28, u = 1 - t; out.push({ x: u * u * u * a.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * b.x, y: u * u * u * a.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * b.y }); } return out; };
+  const bez = (a, b) => {
+    const w = lookOf(board).wire, m = (a.x + b.x) / 2; if (w === 'straight') return [a, b]; if (w === 'step') return [a, { x: m, y: a.y }, { x: m, y: b.y }, b];
+    const dx = Math.max(50, Math.abs(b.x - a.x) * 0.5), c1 = { x: a.x + dx, y: a.y }, c2 = { x: b.x - dx, y: b.y }, out = []; for (let i = 0; i <= 28; i++) { const t = i / 28, u = 1 - t; out.push({ x: u * u * u * a.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * b.x, y: u * u * u * a.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * b.y }); } return out; };
   const before = board.edges.length;
   board.edges = board.edges.filter(e => {
     const pts = bez(sockPos(byId(e.from), 'out', e.fs), sockPos(byId(e.to), 'in', e.ts));
@@ -1500,6 +1513,59 @@ $('#emptyPal').onclick = () => placeNode('palette', centre());
 let toastT = 0;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 3200); }
 
+/* ============================== the look of a board (saved with that board) ============================== */
+const LOOK0 = { bg: '#262624', grid: 'dots', corner: 8, head: 'bar', wire: 'curve', wirec: 'type', front: false };
+const LOOK_OK = { grid: ['dots', 'lines', 'none'], corner: [0, 8, 18], head: ['bar', 'tag', 'hide'], wire: ['curve', 'straight', 'step', 'none'], wirec: ['type', 'plain'], front: [true, false] };
+const LOOKS = [
+  ['Studio', {}],
+  ['Collage', { bg: '#000000', grid: 'none', corner: 0, head: 'tag', wirec: 'plain', front: true }],
+  ['Wall', { bg: '#000000', grid: 'none', corner: 0, head: 'hide', wire: 'none' }],
+  ['Concrete', { bg: '#a9aeaf', grid: 'lines', corner: 0, head: 'bar', wire: 'step', wirec: 'plain' }],
+  ['Gallery', { bg: '#f2f3f3', grid: 'none', corner: 0, head: 'tag', wire: 'straight', wirec: 'plain' }],
+  ['Paper', { bg: '#e6e9ea', grid: 'dots', corner: 18, head: 'tag' }]
+];
+/* only known settings are kept, and none when the look is the standard one */
+function cleanLook(l) {
+  if (!l || typeof l !== 'object') return undefined;
+  const o = {};
+  if (/^#[0-9a-f]{6}$/i.test(l.bg || '') && l.bg.toLowerCase() !== LOOK0.bg) o.bg = l.bg.toLowerCase();
+  Object.keys(LOOK_OK).forEach(k => { if (LOOK_OK[k].includes(l[k]) && l[k] !== LOOK0[k]) o[k] = l[k]; });
+  return Object.keys(o).length ? o : undefined;
+}
+function lookOf(b) { return { ...LOOK0, ...((b && b.look) || {}) }; }
+const lumOf = hex => { const [r, g, b] = hexToRgb(hex); return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255; };
+function applyLook() {
+  const l = lookOf(board), light = lumOf(l.bg) > 0.42, st = vp.style, mark = light ? 'rgba(0,0,0,.2)' : lumOf(l.bg) < .03 ? '#2b2d2e' : 'rgba(255,255,255,.13)';
+  st.setProperty('--bg', l.bg); st.setProperty('--r', l.corner + 'px'); st.setProperty('--ri', Math.max(0, l.corner - 1) + 'px');
+  st.setProperty('--wire', light ? '#16181a' : '#ffffff'); st.setProperty('--ink', light ? '#141617' : '#ecebe8');
+  st.backgroundImage = l.grid === 'none' ? 'none' : l.grid === 'lines' ? `linear-gradient(${mark} 1px,transparent 1px),linear-gradient(90deg,${mark} 1px,transparent 1px)` : l.bg === LOOK0.bg ? '' : `radial-gradient(${mark} 1.2px,transparent 1.3px)`;
+  for (const [c, on] of [['light', light], ['hd-tag', l.head === 'tag'], ['hd-hide', l.head === 'hide'], ['wc-plain', l.wirec === 'plain'], ['wr-none', l.wire === 'none'], ['wr-front', l.front]]) vp.classList.toggle(c, on);
+}
+const lookEl = $('#look');
+function openLook() { select([]); lookEl.hidden = false; renderLook(); }
+function setLook(l) { board.look = cleanLook(l); applyLook(); renderWires(); scheduleSave(); renderLook(); }
+function renderLook() {
+  const l = lookOf(board), seg = (k, items) => `<div class="seg" role="group">${items.map(([v, t]) => `<button data-k="${k}" data-v='${JSON.stringify(v)}' aria-pressed="${l[k] === v}">${t}</button>`).join('')}</div>`;
+  const same = o => canon(cleanLook(o) || 0) === canon(cleanLook(l) || 0);
+  const mini = o => { const m = { ...LOOK0, ...o }, li = lumOf(m.bg) > .42, w = li ? '#16181a' : '#fff', rr = m.corner / 3, a = m.head === 'bar' ? '<rect x="0" y="0" width="100%" height="5" fill="#2a2a28"/>' : m.head === 'tag' ? '<rect x="0" y="0" width="13" height="5" fill="#000"/>' : '';
+    const box = (x, y, bw, bh, f) => `<svg x="${x}" y="${y}" width="${bw}" height="${bh}"><rect width="100%" height="100%" rx="${rr}" fill="${f}"/>${a}</svg>`;
+    return `<svg viewBox="0 0 76 48" aria-hidden="true"><rect width="76" height="48" fill="${m.bg}"/>${m.grid === 'lines' ? `<path d="M0 12H76M0 24H76M0 36H76M19 0V48M38 0V48M57 0V48" stroke="${w}" stroke-opacity=".18"/>` : m.grid === 'dots' ? [12, 24, 36].map(y => [10, 24, 38, 52, 66].map(x => `<circle cx="${x}" cy="${y}" r=".8" fill="${w}" fill-opacity=".35"/>`).join('')).join('') : ''}${box(7, 9, 27, 30, li ? '#5b6366' : '#8b9599')}${box(43, 7, 26, 18, li ? '#8d979b' : '#c2c5c5')}${box(43, 28, 26, 13, li ? '#3c4244' : '#5d6568')}${m.wire === 'none' ? '' : `<path d="${m.wire === 'curve' ? 'M34 24C40 24 37 34 43 34' : m.wire === 'step' ? 'M34 24H38V34H43' : 'M34 24L43 34'}" fill="none" stroke="${m.wirec === 'plain' ? w : '#c7c729'}" stroke-width="1.5"/>`}</svg>`; };
+  lookEl.innerHTML = `<header><b>Look of this board</b><button class="btn" id="lkX">Done</button></header>
+    <div class="lks">${LOOKS.map(([t, o], i) => `<button data-i="${i}" aria-pressed="${same(o)}">${mini(o)}<span>${t}</span></button>`).join('')}</div>
+    <div class="f"><span>Background</span><div class="lkbg">${['#000000', '#262624', '#4a4e50', '#a9aeaf', '#e6e9ea', '#ffffff'].map(c => `<button data-bg="${c}" style="background:${c}" class="${l.bg === c ? 'on' : ''}" aria-label="${c}"></button>`).join('')}<button id="lkMore" class="${['#000000', '#262624', '#4a4e50', '#a9aeaf', '#e6e9ea', '#ffffff'].includes(l.bg) ? '' : 'on'}" style="background:conic-gradient(red,#ff0,lime,cyan,blue,#f0f,red)" aria-label="Any colour" title="Any colour"></button></div></div>
+    <div class="f"><span>Pattern</span>${seg('grid', [['none', 'None'], ['dots', 'Dots'], ['lines', 'Grid']])}</div>
+    <div class="f"><span>Corners</span>${seg('corner', [[0, 'Square'], [8, 'Soft'], [18, 'Round']])}</div>
+    <div class="f"><span>Node names</span>${seg('head', [['bar', 'Bar'], ['tag', 'Small tag'], ['hide', 'On hover']])}</div>
+    <div class="f"><span>Wires</span>${seg('wire', [['curve', 'Curved'], ['straight', 'Straight'], ['step', 'Stepped'], ['none', 'Hidden']])}</div>
+    ${l.wire === 'none' ? '' : `<div class="f"><span>Wire colour</span>${seg('wirec', [['type', 'By type'], ['plain', lumOf(l.bg) > .42 ? 'Black' : 'White']])}</div><div class="f"><span>Wires go</span>${seg('front', [[false, 'Behind pictures'], [true, 'Over pictures']])}</div>`}`;
+  $('#lkX').onclick = () => { lookEl.hidden = true; };
+  lookEl.querySelectorAll('[data-i]').forEach(b => b.onclick = () => setLook(LOOKS[+b.dataset.i][1]));
+  lookEl.querySelectorAll('[data-k]').forEach(b => b.onclick = () => setLook({ ...l, [b.dataset.k]: JSON.parse(b.dataset.v) }));
+  lookEl.querySelectorAll('[data-bg]').forEach(b => b.onclick = () => setLook({ ...l, bg: b.dataset.bg }));
+  $('#lkMore').onclick = e => openPicker(l.bg, e.target, hex => { board.look = cleanLook({ ...lookOf(board), bg: hex }); applyLook(); renderWires(); scheduleSave(); });
+}
+$('#lookBtn').onclick = () => { if (!lookEl.hidden) lookEl.hidden = true; else if (board && !readOnly) { menu.hidden = true; openLook(); } };
+
 /* ============================== boards & saving ============================== */
 const LS = 'moodboard-local-v1';
 const status = t => { $('#saveState').textContent = t; };
@@ -1516,7 +1582,7 @@ function scheduleSave(quiet) {
    the saved copy; comparing both sides with it tells who changed which node, so saves merge instead of overwriting. */
 let base = null, unwatch = null, laterT = 0;
 const canon = v => Array.isArray(v) ? '[' + v.map(canon).join() + ']' : v && typeof v === 'object' ? '{' + Object.keys(v).filter(k => v[k] !== undefined).sort().map(k => JSON.stringify(k) + ':' + canon(v[k])).join() + '}' : JSON.stringify(v === undefined ? null : v);
-const content = d => ({ name: d.name || 'Untitled board', nodes: JSON.parse(JSON.stringify(d.nodes || [])), edges: JSON.parse(JSON.stringify(d.edges || [])) });
+const content = d => ({ name: d.name || 'Untitled board', nodes: JSON.parse(JSON.stringify(d.nodes || [])), edges: JSON.parse(JSON.stringify(d.edges || [])), ...(cleanLook(d.look) ? { look: cleanLook(d.look) } : {}) });
 function mergeList(was, mine, theirs) {
   const map = l => new Map(l.map(x => [x.id, x])), B = map(was), M = map(mine), T = map(theirs), c = x => x ? canon(x) : '';
   return [...new Set([...M.keys(), ...T.keys()])].map(id => c(M.get(id)) === c(B.get(id)) ? T.get(id) : M.get(id)).filter(Boolean);
@@ -1524,12 +1590,13 @@ function mergeList(was, mine, theirs) {
 /* bring in what changed elsewhere; returns true if this board changed */
 function takeRemote(remote) {
   if (!base || canon(remote) === canon(base)) return false;
-  const mine = content({ name: board.name, nodes: board.nodes.map(clean), edges: board.edges }), before = canon(mine);
+  const mine = content({ name: board.name, nodes: board.nodes.map(clean), edges: board.edges, look: board.look }), before = canon(mine);
   const nodes = mergeList(base.nodes, mine.nodes, remote.nodes), ids = new Set(nodes.map(n => n.id));
   const edges = mergeList(base.edges, mine.edges, remote.edges).filter(e => ids.has(e.from) && ids.has(e.to));
   if (mine.name === base.name && remote.name !== board.name) { board.name = remote.name; $('#boardName').textContent = board.name; document.title = board.name + ' · Moodboard'; }
+  if (canon(mine.look || 0) === canon(base.look || 0) && canon(remote.look || 0) !== canon(mine.look || 0)) { board.look = remote.look; applyLook(); }
   base = remote;
-  if (canon({ name: board.name, nodes, edges }) === before) return false;
+  if (canon({ name: board.name, nodes, edges, ...(board.look ? { look: board.look } : {}) }) === before) return false;
   board.nodes = nodes.map(n => {
     const o = byId(n.id);
     if (!o) return n;
@@ -1573,7 +1640,7 @@ async function saveNow() {
       const s = await db.doc('boards/' + at.id).get();
       if (s.exists && board === at) takeRemote(content(s.data()));
     }
-    const doc = { name: at.name, updated: Date.now(), nodes: at.nodes.map(clean), edges: at.edges, view: at.view || { ...view } };
+    const doc = { name: at.name, updated: Date.now(), nodes: at.nodes.map(clean), edges: at.edges, view: at.view || { ...view }, ...(at.look ? { look: at.look } : {}) };
     if (JSON.stringify(doc).length > 250000) throw { code: 'too_big' };
     if (local) { const all = lsGet(LS) || {}; all[at.id] = doc; lsSet(LS, all); status('Saved in this browser'); }
     else { const mine = content(doc); await db.doc('boards/' + at.id).set(doc); if (board === at) { base = mine; if (!dirty) status('Saved'); } }
@@ -1604,7 +1671,7 @@ async function openBoard(id) {
   base = content(d); watchBoard(id);
 }
 function setBoard(b) {
-  board = b; sel.clear(); selEdge = null;
+  board = b; sel.clear(); selEdge = null; applyLook();
   nodesEl.innerHTML = ''; els.clear();
   topZ = Math.max(1, ...board.nodes.map(n => n.z || 0));
   $('#boardName').textContent = board.name;
@@ -1623,7 +1690,7 @@ async function newBoard(name) {
   base = null; dirty = true; await saveNow(); watchBoard(board.id);
 }
 function importBoard(j) {
-  newBoard((j.name || 'Imported board')).then(() => { board.nodes = j.nodes; board.edges = j.edges; board.nodes.forEach(n => { n.z = n.z || 1; }); migrateEdges(); renderAll(); fitView(); commit(); });
+  newBoard((j.name || 'Imported board')).then(() => { board.look = cleanLook(j.look); applyLook(); board.nodes = j.nodes; board.edges = j.edges; board.nodes.forEach(n => { n.z = n.z || 1; }); migrateEdges(); renderAll(); fitView(); commit(); });
 }
 
 /* board menu */
@@ -1634,19 +1701,20 @@ function renderMenu() {
   const ago = t => { if (!t) return ''; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'now' : m < 60 ? m + 'm' : m < 1440 ? Math.round(m / 60) + 'h' : Math.round(m / 1440) + 'd'; };
   menu.innerHTML = `<h4>Boards</h4>${boards.map(b => `<button class="mi ${board && b.id === board.id ? 'on' : ''}" data-b="${esc(b.id)}"><span>${esc(b.name || 'Untitled board')}</span><small>${b.count || 0} · ${ago(b.updated)}</small></button>`).join('')}
     <div class="sep"></div>
-    ${readOnly ? '' : `<button class="mi" id="mNew"><span>New board</span></button><button class="mi" id="mRename"><span>Rename this board</span></button><button class="mi" id="mDup"><span>Duplicate this board</span></button>`}
+    ${readOnly ? '' : `<button class="mi" id="mNew"><span>New board</span></button><button class="mi" id="mLook"><span>Change this board’s look</span></button><button class="mi" id="mRename"><span>Rename this board</span></button><button class="mi" id="mDup"><span>Duplicate this board</span></button>`}
     <button class="mi" id="mExport"><span>Export as .json</span></button>
     ${readOnly ? '' : `<div class="sep"></div><button class="mi" id="mDel" style="color:#ff8a82"><span>${confirmDel ? 'Click again to delete for good' : 'Delete this board'}</span></button>`}`;
   menu.querySelectorAll('[data-b]').forEach(b => b.onclick = () => { menu.hidden = true; if (b.dataset.b !== board.id) openBoard(b.dataset.b); });
   const on = (id, fn) => { const el = $('#' + id); if (el) el.onclick = fn; };
   on('mNew', () => { menu.hidden = true; newBoard(); });
+  on('mLook', () => { menu.hidden = true; openLook(); });
   on('mRename', () => {
     const btn = $('#mRename'); btn.innerHTML = `<input value="${esc(board.name)}" style="width:100%;background:#262624;border:1px solid var(--accent);border-radius:6px;padding:4px 6px;font-size:13px">`;
     const inp = btn.querySelector('input'); inp.focus(); inp.select(); inp.onclick = ev => ev.stopPropagation();
     inp.onkeydown = ev => { ev.stopPropagation(); if (ev.key === 'Enter') { board.name = inp.value.trim() || 'Untitled board'; $('#boardName').textContent = board.name; document.title = board.name + ' · Moodboard'; scheduleSave(); menu.hidden = true; } if (ev.key === 'Escape') menu.hidden = true; };
   });
-  on('mDup', () => { menu.hidden = true; const nodes = board.nodes.map(clean), edges = board.edges, name = board.name + ' copy'; newBoard(name).then(() => { board.nodes = JSON.parse(JSON.stringify(nodes)); board.edges = JSON.parse(JSON.stringify(edges)); renderAll(); fitView(); commit(); }); });
-  on('mExport', () => { menu.hidden = true; save((board.name || 'board').replace(/[^\w -]+/g, '') + '.json', JSON.stringify({ name: board.name, nodes: board.nodes.map(clean), edges: board.edges }, null, 1)); });
+  on('mDup', () => { menu.hidden = true; const nodes = board.nodes.map(clean), edges = board.edges, look = board.look, name = board.name + ' copy'; newBoard(name).then(() => { board.look = look; applyLook(); board.nodes = JSON.parse(JSON.stringify(nodes)); board.edges = JSON.parse(JSON.stringify(edges)); renderAll(); fitView(); commit(); }); });
+  on('mExport', () => { menu.hidden = true; save((board.name || 'board').replace(/[^\w -]+/g, '') + '.json', JSON.stringify({ name: board.name, nodes: board.nodes.map(clean), edges: board.edges, look: board.look }, null, 1)); });
   on('mDel', async () => {
     if (!confirmDel) { confirmDel = true; renderMenu(); return; }
     menu.hidden = true; const id = board.id;

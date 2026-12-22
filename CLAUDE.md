@@ -66,3 +66,4 @@ Personal portfolio for Riday Raheja, a 3D artist (product visualization, motion 
 - `moodboard/index.html`, `board.js`, `account.js` are the page. `account.js` does sign-in and saving; `board.js` is shared with the Claude artifact copy.
 - `moodboard/worker.js` is the backend: a separate Cloudflare Worker called `moodboard` on `/moodboard/api/*`, with the D1 database `moodboard` (users, boards, files). The site build does **not** deploy it (and `.assetsignore` hides it); upload it to the Worker after changing it.
 - Anyone can ask for an account with a username and password; Riday (role `owner`) approves them under the round button, People. Boards and files are private to each account.
+- Each board has its own look (`board.look`: background, pattern, corners, node names, wires), set from the palette button; presets are `LOOKS` in `board.js`. Pictures can carry words (`cap`, `capSize`).
