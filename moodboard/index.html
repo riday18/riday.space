@@ -76,6 +76,19 @@ input,textarea,select{font:inherit;font-size:16px;color:var(--ink)}
 .rz{position:absolute;right:-5px;bottom:-5px;width:14px;height:14px;cursor:nwse-resize;z-index:3}
 .rz::after{content:"";position:absolute;right:5px;bottom:5px;width:7px;height:7px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);opacity:0}
 .node:hover .rz::after,.node.sel .rz::after{opacity:1}
+/* crop */
+#crop{position:absolute;z-index:9999;touch-action:none;cursor:default;overflow:visible}
+#crop>img{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;border-radius:2px}
+#crop .cbox{position:absolute;cursor:move;outline:calc(1.5px*var(--k,1)) solid #fff;box-shadow:0 0 0 calc(1px*var(--k,1)) rgba(0,0,0,.6)}
+#crop .shade{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+#crop .shade b{position:absolute;box-shadow:0 0 0 9999px rgba(12,12,11,.66)}
+#crop i{position:absolute;width:calc(26px*var(--k,1));height:calc(26px*var(--k,1));margin:calc(-13px*var(--k,1));display:grid;place-items:center}
+#crop i::after{content:"";width:46%;height:46%;border-radius:2px;background:#fff;box-shadow:0 0 0 calc(1px*var(--k,1)) rgba(0,0,0,.6)}
+#crop [data-d=nw]{left:0;top:0;cursor:nwse-resize}#crop [data-d=n]{left:50%;top:0;cursor:ns-resize}#crop [data-d=ne]{left:100%;top:0;cursor:nesw-resize}#crop [data-d=e]{left:100%;top:50%;cursor:ew-resize}
+#crop [data-d=se]{left:100%;top:100%;cursor:nwse-resize}#crop [data-d=s]{left:50%;top:100%;cursor:ns-resize}#crop [data-d=sw]{left:0;top:100%;cursor:nesw-resize}#crop [data-d=w]{left:0;top:50%;cursor:ew-resize}
+#cropBar{position:absolute;left:50%;top:max(12px,env(safe-area-inset-top,0px));transform:translateX(-50%);display:flex;align-items:center;gap:6px;padding:6px 6px 6px 14px;z-index:60;white-space:nowrap;font-size:12.5px}
+#cropBar span{margin-right:8px;color:#cfcdc8}
+@media (max-width:700px){#cropBar{top:auto;bottom:calc(max(14px,env(safe-area-inset-bottom,0px)) + 62px)}#cropBar span{display:none}#cropBar{padding-left:6px}}
 .busy{position:absolute;inset:0;display:grid;place-items:center;background:rgba(20,20,19,.65);color:var(--mute);font-size:12px}
 .miss{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:12px;text-align:center;padding:10px}
 
@@ -324,6 +337,7 @@ input,textarea,select{font:inherit;font-size:16px;color:var(--ink)}
       <li><kbd>Home</kbd> View all</li>
       <li><kbd>Ctrl</kbd> + right-drag: cut wires</li>
       <li><kbd>D</kbd> Draw</li>
+      <li><kbd>C</kbd> Crop picture</li>
       <li><kbd>Space</kbd> + drag to pan</li>
     </ul>
     <div class="row"><button class="btn pri" id="emptyUpload">Add files</button><button class="btn" id="emptyNote">Add a note</button><button class="btn" id="emptyPal">Add a palette</button></div>

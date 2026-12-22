@@ -52,6 +52,7 @@ function applyView() {
   vp.style.backgroundSize = `${g}px ${g}px`;
   vp.style.backgroundPosition = `${view.x}px ${view.y}px`;
   $('#zPct').textContent = Math.round(view.z * 100) + '%';
+  if (crop) paintCrop();
 }
 const toWorld = (cx, cy) => { const r = vp.getBoundingClientRect(); return { x: (cx - r.left - view.x) / view.z, y: (cy - r.top - view.y) / view.z }; };
 function zoomAt(cx, cy, z) {
@@ -149,6 +150,8 @@ function renderNode(n) {
   if (n.type !== 'section') syncSockets(n, rec);
 }
 
+/* a crop is kept as fractions of the original picture, so it can always be changed or undone */
+const cropCss = n => { const c = n.crop; return c ? ` style="position:absolute;max-width:none;object-fit:fill;width:${100 / c.w}%;height:${100 / c.h}%;left:${-100 * c.x / c.w}%;top:${-100 * c.y / c.h}%"` : ''; };
 function renderBody(n, rec) {
   const body = rec.body;
   body.removeAttribute('contenteditable');
@@ -156,7 +159,7 @@ function renderBody(n, rec) {
   const busy = n.uploading ? '<div class="busy">Uploading…</div>' : '';
   switch (n.type) {
     case 'image':
-      body.innerHTML = url ? `<img alt="" draggable="false" src="${esc(url)}">${busy}` : '<div class="miss">Image missing</div>';
+      body.innerHTML = url ? `<img alt="" draggable="false" src="${esc(url)}"${cropCss(n)}>${busy}` : '<div class="miss">Image missing</div>';
       { const im = body.querySelector('img'); if (im) im.onerror = () => { body.innerHTML = '<div class="miss">This image could not be loaded</div>'; }; }
       if (n.pick !== undefined) pickButtons(n, rec);
       break;
@@ -550,6 +553,10 @@ const centre = () => { const r = vp.getBoundingClientRect(); return toWorld(r.le
 /* ============================== colour tools ============================== */
 const pxCache = new Map();
 function pixelsOf(n) {
+  if (n.type === 'image' && n.crop) return pixelsOf({ ...n, crop: null }).then(c => {
+    const o = document.createElement('canvas'), k = n.crop, x = k.x * c.width, y = k.y * c.height, w = Math.max(1, Math.round(k.w * c.width)), h = Math.max(1, Math.round(k.h * c.height));
+    o.width = w; o.height = h; o.getContext('2d', { willReadFrequently: true }).drawImage(c, x, y, w, h, 0, 0, w, h); return o;
+  });
   return new Promise((ok, no) => {
     const rec = els.get(n.id);
     if (n.type === 'video') {
@@ -724,11 +731,13 @@ function renderInspector() {
     return;
   }
   const n = ns[0], T = TYPES[n.type], ro = readOnly ? 'disabled' : '';
+  setTimeout(() => { const c = $('#iCrop'), u = $('#iUncrop'); if (c) c.onclick = () => startCrop(n); if (u) u.onclick = () => { startCrop(n, true); }; }, 0);
   let h = `<h3 style="--c:${T.c}"><i></i>${T.label}</h3>
     <label class="f"><span>Name</span><input id="iTitle" value="${esc(n.title)}" ${ro}></label>`;
   if (n.type === 'image' || n.type === 'video') {
     h += `<div class="row"><button class="btn pri" id="iExtract">Extract palette</button><button class="btn" id="iPick">Pick a colour</button></div>
       <p class="hint">Extract makes a palette node wired to this ${n.type}. Pick lets you click anywhere on it to sample a colour.</p>`;
+    if (n.type === 'image' && !readOnly) h += `<div class="row"><button class="btn" id="iCrop">Crop</button>${n.crop ? '<button class="btn" id="iUncrop">Show the whole picture</button>' : ''}</div>`;
     if (n.uploading) h += `<p class="hint">Uploading…</p>`;
     if (!n.asset && !n.uploading) h += `<p class="hint">This file isn’t saved to the board.</p>`;
   }
@@ -1032,7 +1041,69 @@ vp.addEventListener('dblclick', ev => {
   if (n.type === 'note' || n.type === 'text') return editText(n);
   if (n.type === 'palette') { const sw = e.target.closest('[data-i]'); if (sw) { select([n.id]); setTimeout(() => { const b = insp.querySelector(`[data-sw="${sw.dataset.i}"]`); if (b) b.click(); }, 20); } }
   if (n.type === 'color') { select([n.id]); setTimeout(() => { const b = $('#iBig'); if (b) b.click(); }, 20); }
+  if (n.type === 'image' && !tg.closest('.pick')) startCrop(n);
 });
+
+/* ============================== crop ============================== */
+let crop = null;   // {n, el, full:{x,y,w,h} in world units, r:{x,y,w,h} fractions}
+function startCrop(n, whole) {
+  if (readOnly || crop || n.collapsed) return;
+  const im = els.get(n.id) && els.get(n.id).body.querySelector('img');
+  if (!im || !im.naturalWidth) return toast('That image hasn’t loaded yet.');
+  const c = n.crop || { x: 0, y: 0, w: 1, h: 1 }, top = n.y + HDR + outsH(n), bh = n.h - HDR - rowsH(n);
+  /* the whole picture, at the size it has on the board now, lined up with the part that shows */
+  const fw = n.w / c.w, fh = n.crop ? bh / c.h : fw * im.naturalHeight / im.naturalWidth;
+  const full = { x: n.x - c.x * fw, y: top - c.y * fh, w: fw, h: fh };
+  if (whole) { crop = { n, full, r: { x: 0, y: 0, w: 1, h: 1 } }; return endCrop(true); }
+  setTool('select'); select([n.id]);
+  const el = document.createElement('div'); el.id = 'crop';
+  el.style.cssText = `left:${full.x}px;top:${full.y}px;width:${fw}px;height:${fh}px`;
+  el.innerHTML = `<img alt="" draggable="false" src="${esc(im.currentSrc || im.src)}"><div class="shade"><b></b></div><div class="cbox">${['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map(d => `<i data-d="${d}"></i>`).join('')}</div>`;
+  world.appendChild(el);
+  const bar = document.createElement('div'); bar.id = 'cropBar'; bar.className = 'glass';
+  bar.innerHTML = '<span>Drag the edges to crop</span><button class="btn" data-c="reset">Reset</button><button class="btn" data-c="no">Cancel</button><button class="btn pri" data-c="ok">Done</button>';
+  $('#app').appendChild(bar);
+  crop = { n, el, bar, full, r: { ...c } };
+  bar.onclick = e => { const a = e.target.dataset.c; if (a === 'ok') endCrop(true); if (a === 'no') endCrop(false); if (a === 'reset') { crop.r = { x: 0, y: 0, w: 1, h: 1 }; paintCrop(); } };
+  let g = null;
+  el.onpointerdown = e => {
+    e.stopPropagation(); if (e.button || g) return;
+    const d = e.target.dataset.d || (e.target.closest('.cbox') ? 'move' : ''); if (!d) return;
+    el.setPointerCapture(e.pointerId); g = { id: e.pointerId, d, sx: e.clientX, sy: e.clientY, r: { ...crop.r } };
+  };
+  el.onpointermove = e => {
+    if (!g || e.pointerId !== g.id) return; e.stopPropagation();
+    const dx = (e.clientX - g.sx) / view.z / full.w, dy = (e.clientY - g.sy) / view.z / full.h, o = g.r, mw = Math.min(1, 24 / full.w), mh = Math.min(1, 24 / full.h), q = { ...o };
+    if (g.d === 'move') { q.x = clamp(o.x + dx, 0, 1 - o.w); q.y = clamp(o.y + dy, 0, 1 - o.h); }
+    else {
+      if (g.d.includes('w')) { q.x = clamp(o.x + dx, 0, o.x + o.w - mw); q.w = o.x + o.w - q.x; }
+      if (g.d.includes('e')) q.w = clamp(o.w + dx, mw, 1 - o.x);
+      if (g.d.includes('n')) { q.y = clamp(o.y + dy, 0, o.y + o.h - mh); q.h = o.y + o.h - q.y; }
+      if (g.d.includes('s')) q.h = clamp(o.h + dy, mh, 1 - o.y);
+    }
+    crop.r = q; paintCrop();
+  };
+  el.onpointerup = el.onpointercancel = e => { if (g && e.pointerId === g.id) g = null; e.stopPropagation(); };
+  el.ondblclick = e => { e.stopPropagation(); endCrop(true); };
+  paintCrop();
+}
+function paintCrop() {
+  if (!crop || !crop.el) return;
+  const { r, el } = crop, b = el.querySelector('.cbox');
+  b.style.cssText = el.querySelector('.shade b').style.cssText = `left:${r.x * 100}%;top:${r.y * 100}%;width:${r.w * 100}%;height:${r.h * 100}%`;
+  el.style.setProperty('--k', 1 / view.z);
+}
+function endCrop(ok) {
+  if (!crop) return;
+  const { n: was, el, bar, full, r } = crop; crop = null;
+  if (el) el.remove(); if (bar) bar.remove();
+  const n = byId(was.id); if (!ok || !n) return;
+  if (r.w > .999 && r.h > .999) delete n.crop; else n.crop = { x: +r.x.toFixed(4), y: +r.y.toFixed(4), w: +r.w.toFixed(4), h: +r.h.toFixed(4) };
+  const w = r.w * full.w, h = r.h * full.h;
+  n.x = Math.round(full.x + r.x * full.w); n.y = Math.round(full.y + r.y * full.h - HDR - outsH(n)); n.w = Math.round(w); n.h = Math.round(h + HDR + rowsH(n)); n.ar = w / h;
+  renderNode(n); renderWires(); renderInspector(); commit();
+}
+vp.addEventListener('pointerdown', e => { if (crop && !e.target.closest('#crop')) endCrop(true); }, true);
 vp.addEventListener('click', e => {
   const tg = document.elementFromPoint(e.clientX, e.clientY); const sw = tg && tg.closest('.pal-row [data-hex]');
   if (sw && tool === 'select' && e.detail === 1 && (e.metaKey || e.ctrlKey)) copyText(sw.dataset.hex.toUpperCase());
@@ -1264,6 +1335,7 @@ const isTyping = t => t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.t
 window.addEventListener('keydown', e => {
   if (!board || isTyping(e.target)) return;
   const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
+  if (crop) { if (k === 'enter' || k === 'escape') { e.preventDefault(); endCrop(k === 'enter'); } if (e.key !== ' ') return; }
   if (e.key === ' ') { if (!space) { space = true; vp.classList.add('pan'); } e.preventDefault(); return; }
   if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (mod && k === 'y') { e.preventDefault(); redo(); return; }
@@ -1287,6 +1359,7 @@ window.addEventListener('keydown', e => {
     if (k === 'home') { fitView(); return; }
     if (k === 'f2' && sel.size === 1) { e.preventDefault(); editTitle(byId([...sel][0])); return; }
     if (k === 'k') { knifeKey = true; return; }
+    if (k === 'c' && sel.size === 1) { const n = byId([...sel][0]); if (n && n.type === 'image') { startCrop(n); return; } }
   }
   if (e.code === 'NumpadDecimal' || (k === '.' && !mod)) { const ns = board.nodes.filter(n => sel.has(n.id)); if (ns.length) fitView(ns); return; }
   if (e.shiftKey && e.code === 'Digit1') { fitView(); return; }
@@ -1470,7 +1543,7 @@ function takeRemote(remote) {
   hist.stack = hist.stack.slice(0, hist.i + 1); hist.stack.push(snap()); hist.i = hist.stack.length - 1;
   return true;
 }
-const busyNow = () => dirty || saving || drag || ink || grab || pointers.size || isTyping(document.activeElement);
+const busyNow = () => crop || dirty || saving || drag || ink || grab || pointers.size || isTyping(document.activeElement);
 function watchBoard(id) {
   if (unwatch) { try { unwatch(); } catch (e) { } unwatch = null; }
   clearTimeout(laterT);
@@ -1521,6 +1594,7 @@ async function listBoards() {
   boards.sort((a, b) => (b.updated || 0) - (a.updated || 0));
 }
 async function openBoard(id) {
+  if (crop) endCrop(false);
   await saveNow();
   let d = null;
   if (local) d = (lsGet(LS) || {})[id];
