@@ -5,3 +5,4 @@ README.md
 .assetsignore
 .netlify
 moodboard/worker.js
+crew/

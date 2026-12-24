@@ -1,0 +1,42 @@
+/* node crew/test.mjs (Node 22.5+): runs the Worker against an in-memory database */
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+const here = f => new URL(f, import.meta.url);
+const { default: worker } = await import('data:text/javascript,' + encodeURIComponent(readFileSync(here('worker.js'), 'utf8')));
+const sql = new DatabaseSync(':memory:');
+sql.exec(readFileSync(here('schema.sql'), 'utf8'));
+const DB = { prepare: s => ({ bind: (...v) => ({ first: async () => sql.prepare(s).get(...v) ?? null, all: async () => ({ results: sql.prepare(s).all(...v) }) }) }) };
+const K = { boss: 'a'.repeat(64), pal: 'b'.repeat(64), other: 'c'.repeat(64) };
+const add = (k, ...v) => sql.prepare('INSERT INTO people VALUES(?,?,?,?)').run(createHash('sha256').update(k).digest('hex'), ...v);
+add(K.boss, 'boss', 'sender', null); add(K.pal, 'pal', 'helper', 'boss'); add(K.other, 'other', 'helper', 'someone');
+const post = (key, body, h = {}) => worker.fetch(new Request('https://x/mcp', { method: 'POST', headers: { authorization: `Bearer ${key}`, ...h }, body: JSON.stringify(body) }), { DB });
+const rpc = async (key, method, params, h) => (await post(key, { jsonrpc: '2.0', id: 1, method, params }, h)).json();
+const use = async (key, name, args = {}) => { const r = (await rpc(key, 'tools/call', { name, arguments: args })); return r.result ? { bad: !!r.result.isError, text: r.result.content[0].text } : { bad: true, text: r.error.message }; };
+
+assert.equal((await post('d'.repeat(64), {})).status, 401);
+assert.equal((await rpc(K.pal, 'initialize', { protocolVersion: '2025-06-18' })).result.protocolVersion, '2025-06-18');
+assert.equal((await post(K.pal, { jsonrpc: '2.0', method: 'notifications/initialized' })).status, 202);
+assert.equal((await post(K.pal, { jsonrpc: '2.0', id: 1, method: 'server/discover' }, { 'mcp-protocol-version': '2026-07-28' })).status, 400);
+assert.deepEqual((await rpc(K.pal, 'tools/list')).result.tools.map(t => t.name), ['next_job', 'report_job', 'my_jobs']);
+
+const job = { title: 'Ring', instructions: "Model it'; DROP TABLE jobs;--" };
+assert.match((await use(K.boss, 'send_job', job)).text, /#1 is waiting for pal/);
+assert.ok((await use(K.pal, 'send_job', job)).bad, 'helpers cannot send');
+assert.ok((await use(K.boss, 'send_job', { ...job, to: 'other' })).bad, "cannot send to someone else's helper");
+assert.ok((await use(K.boss, 'send_job', { title: 'x', instructions: 'y'.repeat(20001) })).bad);
+assert.equal((await use(K.other, 'next_job', { agent: 'z' })).text, 'No jobs waiting.');
+const got = await Promise.all([1, 2].map(n => use(K.pal, 'next_job', { agent: `agent ${n}` })));
+assert.equal(got.filter(g => /Job #1/.test(g.text)).length, 1, 'one job goes to one agent');
+assert.ok((await use(K.other, 'report_job', { id: 1, status: 'done', report: 'hi' })).bad);
+assert.ok((await use(K.boss, 'reply_job', { id: 1, text: 'too early' })).bad);
+await use(K.pal, 'report_job', { id: 1, status: 'question', report: 'What size?' });
+assert.match((await use(K.boss, 'check_jobs', { id: 1 })).text, /question[^]*What size\?/);
+await use(K.boss, 'reply_job', { id: 1, text: '18 mm' });
+assert.match((await use(K.pal, 'next_job', { agent: 'agent 1' })).text, /What size\?[^]*18 mm/);
+assert.ok(!(await use(K.pal, 'report_job', { id: 1, status: 'done', report: 'Finished' })).bad);
+await use(K.boss, 'send_job', job); await use(K.pal, 'next_job', { agent: 'agent 1' }); await use(K.boss, 'cancel_job', { id: 2 });
+assert.match((await use(K.pal, 'report_job', { id: 2, status: 'done', report: 'x' })).text, /Stop working/);
+assert.match((await use(K.boss, 'check_jobs')).text, /#2 cancelled[^]*#1 done/);
+console.log('crew: all checks passed');
