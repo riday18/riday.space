@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tier list</title>
+<style>
+  :root{color-scheme:dark;--bg:#0b0b0c;--fg:#f2f2f2;--mut:#9a9aa0;--line:#26262a;--card:#161618;--size:76px}
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  body{margin:0;min-height:100vh;background:var(--bg);color:var(--fg);font:16px/1.5 -apple-system,system-ui,"Helvetica Neue",Arial,sans-serif;padding:24px 12px}
+  main,header,#msg,#saveerr{max-width:900px;margin:0 auto 12px}
+  h1{font-weight:500;font-size:22px;margin:0;color:var(--mut);overflow-wrap:anywhere}
+  header{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  header h1{margin-right:auto}
+  button,header a{font:inherit;font-size:14px;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer;text-decoration:none}
+  .row{display:flex;border:1px solid var(--line);margin-top:-1px}
+  .label{flex:0 0 76px;display:grid;align-content:center;text-align:center;color:#111;font-weight:600;font-size:18px;line-height:1.2;padding:4px;overflow-wrap:anywhere;min-width:0;cursor:text}
+  .zone{flex:1;display:flex;flex-wrap:wrap;align-content:flex-start;gap:4px;padding:4px;min-height:calc(var(--size) + 10px);min-width:0}
+  #tray{border:1px dashed var(--line);border-radius:12px;background:var(--card);margin-top:16px}
+  .item{position:relative;width:var(--size);height:var(--size);background:var(--card);border-radius:6px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+  .item img,.item span{width:100%;height:100%;border-radius:6px;pointer-events:none}
+  .item img{object-fit:contain;display:block}
+  .item span{display:grid;place-content:center;text-align:center;font-size:12px;overflow:hidden;overflow-wrap:anywhere;padding:4px;border:1px solid var(--line)}
+  .item button{position:absolute;top:0;right:0;width:22px;height:22px;padding:0;line-height:1;border-radius:50%;background:#000c;opacity:0}
+  .item:hover button,.item:focus-within button{opacity:1}
+  @media (hover:none){.item button{opacity:.85}}
+  .item.dragging{opacity:.3}
+  .ghost{position:fixed;pointer-events:none;opacity:.9;z-index:2}
+  #mark{position:fixed;width:4px;margin-left:-2px;height:var(--size);border-radius:2px;background:#fff;box-shadow:0 0 8px #fff;pointer-events:none;z-index:1}
+  .hint{color:var(--mut);font-size:13px;margin:12px 0 0}
+  #msg,#saveerr{color:#ffbf7f}
+  #saveerr{color:#ff7f7f}
+  #credits a{color:inherit}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  body.over{outline:3px dashed var(--mut);outline-offset:-8px}
+  @media (max-width:500px){:root{--size:60px}.label{flex-basis:56px;font-size:15px}}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Tier list</h1>
+  <a id="home" href="./" hidden>My board</a>
+  <button id="add">Add images</button>
+  <button id="reset">Reset ranking</button>
+  <button id="clear">Clear all</button>
+  <input id="file" type="file" accept="image/*" multiple hidden>
+</header>
+<p id="saveerr" role="alert" hidden></p>
+<p id="msg" role="status"></p>
+<main id="board" hidden>
+  <div id="rows"></div>
+  <div id="tray" class="zone" role="group" aria-label="Unranked"></div>
+  <p class="hint">Drop images anywhere, then drag them. With an item focused: keys 1–6 pick a tier (top to bottom), 0 unranks, Delete removes.</p>
+  <details id="credits" class="hint" hidden><summary>Image credits</summary><ul></ul></details>
+</main>
+<div id="mark" hidden></div>
+<div id="live" class="sr" aria-live="polite"></div>
+<script>
+const $ = id => document.getElementById(id);
+const TIERS = ['S', 'A', 'B', 'C', 'D', 'F'];
+const COLOURS = ['#ff7f7f', '#ffbf7f', '#ffdf7f', '#ffff7f', '#bfff7f', '#7fdfff'];
+const fresh = () => ({ names: [...TIERS], rows: [[], [], [], [], [], [], []], removed: [] }); // rows[0] is the tray
+
+// Moves an item to rows[to] at `at`, counted without the item itself. No rows[to] means remove.
+function move(rows, id, to, at = Infinity){
+  for (const row of rows) {
+    const i = row.findIndex(x => x.id === id);
+    if (i < 0) continue;
+    const [item] = row.splice(i, 1);
+    if (rows[to]) rows[to].splice(at, 0, item);
+    return item;
+  }
+}
+
+function safeUrl(s){
+  if (typeof s !== 'string' || !s) return false;
+  try {
+    const u = new URL(s, location.href);
+    return /^https:\/\//i.test(s) || (!/^\s*[a-z][a-z0-9+.-]*:/i.test(s) && u.origin === location.origin);
+  } catch { return false; }
+}
+
+function parseSet(data){
+  const ok = data && typeof data.title === 'string' && Array.isArray(data.items) && data.items.length &&
+    data.items.every(x => x && typeof x.name === 'string' && x.name && safeUrl(x.image));
+  if (!ok) return null;
+  return { title: data.title, items: [...new Map(data.items.map(x => [x.image, { id: x.image, name: x.name, image: x.image }])).values()] };
+}
+
+// Keeps saved positions, adds items new to the set file, drops ones no longer in it (dropped files stay).
+function merge(state, items){
+  const inSet = new Map(items.map(x => [x.id, x]));
+  state.rows = state.rows.map(row => row.filter(x => typeof x.image !== 'string' || inSet.has(x.id)).map(x => inSet.get(x.id) || x));
+  const have = new Set([...state.rows.flat().map(x => x.id), ...state.removed]);
+  state.rows[0].push(...items.filter(x => !have.has(x.id)));
+  return state;
+}
+
+{ // self-check
+  const a = { id: 'a' }, b = { id: 'b' }, c = { id: 'c' }, rows = [[a, b, c], []];
+  move(rows, 'a', 0, 1); console.assert(rows[0].map(x => x.id).join('') === 'bac', 'reorder');
+  move(rows, 'a', 1); console.assert(rows[1][0] === a && rows[0].length === 2, 'move');
+  move(rows, 'a', -1); console.assert(!rows.flat().includes(a), 'remove');
+  console.assert(safeUrl('https://x.org/a.jpg') && safeUrl('sets/a.jpg'), 'good urls');
+  console.assert(!['http://x.org/a.jpg', '//x.org/a.jpg', 'javascript:alert(1)', 'data:image/png,x', ''].some(safeUrl), 'bad urls');
+  console.assert(parseSet({ title: 't', items: [{ name: 'n', image: 'https://x/a' }] }) && !parseSet({ title: 't', items: [{ name: 'n' }] }) && !parseSet(null), 'sets');
+  const m = merge({ rows: [[], [{ id: 'k', image: 'k' }, { id: 'gone', image: 'gone' }]], removed: ['r'] }, ['k', 'r', 'new'].map(id => ({ id, image: id })));
+  console.assert(m.rows.map(r => r.map(x => x.id).join()).join('|') === 'new|k', 'merge');
+}
+
+const setName = new URLSearchParams(location.search).get('set');
+const KEY = setName === null ? 'own' : 'set:' + setName;
+let state = fresh(), setItems = null, db = null, drag = null;
+const urls = new Map();
+
+const say = text => { $('msg').textContent = text; };
+const saveFailed = why => { $('saveerr').textContent = `Not saved: ${why}. Changes will be lost when you close or reload this page.`; $('saveerr').hidden = false; };
+
+const openDb = () => new Promise((res, rej) => {
+  const r = indexedDB.open('tierlist', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('boards');
+  r.onsuccess = () => res(r.result);
+  r.onerror = () => rej(r.error);
+});
+
+// shortcut: rewrites the whole board each change and the last tab wins; store images separately if boards get big or two tabs matter
+function save(){
+  if (!db) return saveFailed('browser storage is unavailable');
+  try {
+    const tx = db.transaction('boards', 'readwrite');
+    tx.objectStore('boards').put(state, KEY);
+    tx.oncomplete = () => { $('saveerr').hidden = true; };
+    tx.onabort = () => saveFailed(tx.error?.name === 'QuotaExceededError' ? 'browser storage is full' : 'the browser refused to store it');
+  } catch { saveFailed('the browser refused to store it'); }
+}
+
+function makeItem(item, row){
+  const el = document.createElement('div');
+  el.className = 'item';
+  el.tabIndex = 0;
+  el.dataset.id = item.id;
+  el.title = item.name;
+  el.setAttribute('role', 'group');
+  el.setAttribute('aria-label', `${item.name}, ${row ? 'tier ' + state.names[row - 1] : 'unranked'}`);
+  const img = document.createElement('img');
+  img.alt = '';
+  img.draggable = false;
+  img.onerror = () => { const s = document.createElement('span'); s.textContent = item.name; img.replaceWith(s); };
+  if (typeof item.image === 'string') img.src = item.image;
+  else {
+    if (!urls.has(item.id)) urls.set(item.id, URL.createObjectURL(item.image));
+    img.src = urls.get(item.id);
+  }
+  const x = document.createElement('button');
+  x.textContent = '×';
+  x.setAttribute('aria-label', 'Remove ' + item.name);
+  x.onclick = () => act(item.id, -1);
+  el.append(img, x);
+  return el;
+}
+
+function render(){
+  endDrag();
+  const zones = [$('tray'), ...document.querySelectorAll('#rows .zone')];
+  zones.forEach((zone, row) => zone.replaceChildren(...state.rows[row].map(item => makeItem(item, row))));
+}
+
+function renderLabels(){
+  document.querySelectorAll('.label').forEach((el, i) => { el.textContent = state.names[i]; });
+}
+
+const itemEl = id => [...document.querySelectorAll('#board .item')].find(el => el.dataset.id === id);
+
+// Every move and removal goes through here.
+function act(id, to, at){
+  const all = [...document.querySelectorAll('#board .item')], i = all.findIndex(el => el.dataset.id === id);
+  const item = move(state.rows, id, to, at);
+  if (!item) return;
+  if (to < 0) {
+    if (typeof item.image === 'string') state.removed.push(id);
+    URL.revokeObjectURL(urls.get(id)); urls.delete(id);
+  }
+  render(); save();
+  const next = to < 0 ? (all[i + 1] || all[i - 1])?.dataset.id : id;
+  (itemEl(next) || $('add')).focus();
+  $('live').textContent = to < 0 ? `${item.name} removed` : `${item.name} moved to ${to ? 'tier ' + state.names[to - 1] : 'unranked'}`;
+}
+
+TIERS.forEach((tier, i) => {
+  const row = document.createElement('div'), label = document.createElement('div'), zone = document.createElement('div');
+  row.className = 'row';
+  label.className = 'label';
+  label.style.background = COLOURS[i];
+  label.contentEditable = 'plaintext-only';
+  label.spellcheck = false;
+  label.setAttribute('role', 'textbox');
+  label.setAttribute('aria-label', `Name of tier ${i + 1}`);
+  label.oninput = () => { state.names[i] = label.textContent.slice(0, 30); save(); };
+  label.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); label.blur(); } };
+  label.onblur = () => {
+    state.names[i] = state.names[i].trim() || tier;
+    label.textContent = state.names[i];
+    render(); save();
+  };
+  zone.className = 'zone';
+  row.append(label, zone);
+  $('rows').append(row);
+});
+
+async function shrink(file){
+  const url = URL.createObjectURL(file), img = new Image();
+  try {
+    img.src = url;
+    await img.decode();
+    const w = img.naturalWidth || 400, h = img.naturalHeight || 400, k = Math.min(1, 400 / Math.max(w, h));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    const blob = await new Promise(res => c.toBlob(res, 'image/webp', 0.85));
+    if (!blob) throw new Error('encode failed');
+    return blob;
+  } finally { URL.revokeObjectURL(url); }
+}
+
+async function addFiles(files){
+  if (!await ready) return;
+  const images = files.filter(f => f.type.startsWith('image/'));
+  const other = files.length - images.length;
+  let bad = 0;
+  say(images.length ? 'Adding…' : '');
+  for (const file of images) {
+    try {
+      const image = await shrink(file);
+      state.rows[0].push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2), name: file.name.replace(/\.[^.]+$/, '') || 'image', image });
+    } catch { bad++; }
+  }
+  say([other && `Ignored ${other} non-image file${other > 1 ? 's' : ''}.`, bad && `Couldn’t read ${bad} image${bad > 1 ? 's' : ''}.`].filter(Boolean).join(' '));
+  if (images.length > bad) { render(); save(); }
+}
+
+$('add').onclick = () => $('file').click();
+$('file').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
+addEventListener('dragover', e => {
+  e.preventDefault(); // otherwise a drop navigates away
+  if (e.dataTransfer.types.includes('Files')) document.body.classList.add('over');
+});
+addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('over'); });
+addEventListener('drop', e => {
+  e.preventDefault();
+  document.body.classList.remove('over');
+  if (e.dataTransfer.files.length) addFiles([...e.dataTransfer.files]);
+  else say('Drop image files (save the picture first, then drop the file).');
+});
+
+$('reset').onclick = () => {
+  state.rows = [state.rows.flat(), [], [], [], [], [], []];
+  render(); save();
+};
+$('clear').onclick = () => {
+  if (!confirm(setItems ? 'Start this set over? Your ranking, tier names and any added images are deleted.' : 'Delete every image and tier name on your board? This can’t be undone.')) return;
+  urls.forEach(u => URL.revokeObjectURL(u)); urls.clear();
+  state = setItems ? merge(fresh(), setItems) : fresh();
+  renderLabels(); render(); save();
+  say('');
+};
+
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') return endDrag();
+  const el = e.target.closest?.('.item');
+  if (!el || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (/^[0-6]$/.test(e.key)) act(el.dataset.id, Number(e.key));
+  else if (e.key === 'Delete' || e.key === 'Backspace') act(el.dataset.id, -1);
+  else return;
+  e.preventDefault();
+});
+
+// shortcut: touching a tile always drags it (touch-action:none), so scroll from the gaps; add long-press-to-drag if big trays make that awkward
+addEventListener('pointerdown', e => {
+  const el = e.target.closest('.item');
+  if (!el || drag || e.button !== 0 || e.target.closest('button')) return;
+  e.preventDefault();
+  el.focus();
+  drag = { el, id: el.dataset.id, pointer: e.pointerId, x: e.clientX, y: e.clientY };
+});
+
+function findDrop(x, y){
+  const under = document.elementFromPoint(x, y);
+  const zone = under?.closest('.zone') || under?.closest('.row')?.querySelector('.zone');
+  if (!zone) return null;
+  const items = [...zone.children].filter(el => el !== drag.el);
+  let at = items.findIndex(el => { const r = el.getBoundingClientRect(); return y < r.top || (y <= r.bottom + 4 && x < r.left + r.width / 2); });
+  if (at < 0) at = items.length;
+  const row = zone.id === 'tray' ? 0 : [...document.querySelectorAll('#rows .zone')].indexOf(zone) + 1;
+  const next = items[at]?.getBoundingClientRect(), prev = items[at - 1]?.getBoundingClientRect(), z = zone.getBoundingClientRect();
+  const mark = next ? { x: next.left - 2, y: next.top } : prev ? { x: prev.right + 2, y: prev.top } : { x: z.left + 4, y: z.top + 4 };
+  return { row, at, mark };
+}
+
+addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.pointer) return;
+  if (!drag.ghost) {
+    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
+    const r = drag.el.getBoundingClientRect();
+    drag.dx = drag.x - r.left; drag.dy = drag.y - r.top;
+    drag.ghost = drag.el.cloneNode(true);
+    drag.ghost.classList.add('ghost');
+    drag.ghost.setAttribute('aria-hidden', 'true');
+    document.body.append(drag.ghost);
+    drag.el.classList.add('dragging');
+  }
+  drag.ghost.style.left = e.clientX - drag.dx + 'px';
+  drag.ghost.style.top = e.clientY - drag.dy + 'px';
+  if (e.clientY < 50) scrollBy(0, -12); else if (e.clientY > innerHeight - 50) scrollBy(0, 12);
+  drag.drop = findDrop(e.clientX, e.clientY);
+  $('mark').hidden = !drag.drop;
+  if (drag.drop) Object.assign($('mark').style, { left: drag.drop.mark.x + 'px', top: drag.drop.mark.y + 'px' });
+});
+
+function endDrag(){
+  if (!drag) return;
+  drag.ghost?.remove();
+  drag.el.classList.remove('dragging');
+  drag = null;
+  $('mark').hidden = true;
+}
+
+addEventListener('pointerup', e => {
+  if (!drag || e.pointerId !== drag.pointer) return;
+  const { id, ghost, drop } = drag;
+  endDrag();
+  if (ghost && drop) act(id, drop.row, drop.at);
+});
+addEventListener('pointercancel', endDrag);
+addEventListener('blur', endDrag);
+
+// Free licences require attribution; "credit" and "source" are optional in a set file.
+function showCredits(items){
+  for (const { name, credit, source } of items) {
+    if (typeof credit !== 'string') continue;
+    const li = document.createElement('li'), link = document.createElement(safeUrl(source) ? 'a' : 'span');
+    link.textContent = `${name}: ${credit}`;
+    if (link.href !== undefined) link.href = source;
+    li.append(link);
+    $('credits').querySelector('ul').append(li);
+    $('credits').hidden = false;
+  }
+}
+
+// Resolves true once the board is safe to edit.
+const ready = (async () => {
+  let set = null, data = null;
+  if (setName !== null) {
+    $('home').hidden = false;
+    const stop = why => { say(why); for (const id of ['add', 'reset', 'clear']) $(id).hidden = true; return false; };
+    if (!/^[a-z0-9-]+$/.test(setName)) return stop('That isn’t a valid set name. Use lowercase letters, numbers and hyphens.');
+    let res;
+    try { res = await fetch(`sets/${setName}.json`, { cache: 'no-cache' }); } catch { return stop('Couldn’t load that set. Check your connection and reload.'); }
+    if (!res.ok) return stop(`There’s no set called “${setName}”.`);
+    try { data = await res.json(); set = parseSet(data); } catch {}
+    if (!set) return stop(`The set “${setName}” is malformed and can’t be shown.`);
+    setItems = set.items;
+    showCredits(data.items);
+    $('title').textContent = document.title = set.title;
+  }
+  try {
+    db = await openDb();
+    const saved = await new Promise((res, rej) => {
+      const r = db.transaction('boards').objectStore('boards').get(KEY);
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+    if (saved) state = saved;
+  } catch {
+    db = null; // never write over a board that couldn't be read
+    saveFailed('browser storage is unavailable');
+  }
+  if (set) merge(state, set.items);
+  renderLabels(); render();
+  $('board').hidden = false;
+  return true;
+})();
+</script>
+</body>
+</html>

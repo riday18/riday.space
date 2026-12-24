@@ -1,0 +1,65 @@
+{
+  "title": "Fruits",
+  "items": [
+    {
+      "name": "Apple",
+      "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/15/Red_Apple.jpg/500px-Red_Apple.jpg",
+      "credit": "Abhijit Tembhekar from Mumbai, India, CC BY 2.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Red_Apple.jpg"
+    },
+    {
+      "name": "Banana",
+      "image": "https://upload.wikimedia.org/wikipedia/commons/d/de/Bananavarieties.jpg",
+      "credit": "TimothyPilgrim, CC BY-SA 3.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Bananavarieties.jpg"
+    },
+    {
+      "name": "Mango",
+      "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/74/Mangos_-_single_and_halved.jpg/500px-Mangos_-_single_and_halved.jpg",
+      "credit": "Ivar Leidus, CC BY-SA 4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Mangos_-_single_and_halved.jpg"
+    },
+    {
+      "name": "Strawberry",
+      "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4c/Garden_strawberry_%28Fragaria_%C3%97_ananassa%29_single2.jpg/500px-Garden_strawberry_%28Fragaria_%C3%97_ananassa%29_single2.jpg",
+      "credit": "Ivar Leidus, CC BY-SA 4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Garden_strawberry_(Fragaria_%C3%97_ananassa)_single2.jpg"
+    },
+    {
+      "name": "Watermelon",
+      "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/47/Taiwan_2009_Tainan_City_Organic_Farm_Watermelon_FRD_7962.jpg/500px-Taiwan_2009_Tainan_City_Organic_Farm_Watermelon_FRD_7962.jpg",
+      "credit": "Fred Hsu (Wikipedia:User:Fred Hsu on en.wikipedia), CC BY-SA 3.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Taiwan_2009_Tainan_City_Organic_Farm_Watermelon_FRD_7962.jpg"
+    },
+    {
+      "name": "Pineapple",
+      "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/74/%E0%B4%95%E0%B5%88%E0%B4%A4%E0%B4%9A%E0%B5%8D%E0%B4%9A%E0%B4%95%E0%B5%8D%E0%B4%95.jpg/500px-%E0%B4%95%E0%B5%88%E0%B4%A4%E0%B4%9A%E0%B5%8D%E0%B4%9A%E0%B4%95%E0%B5%8D%E0%B4%95.jpg",
+      "credit": "Suniltg at Malayalam Wikipedia, CC BY 3.0",
+      "source": "https://commons.wikimedia.org/wiki/File:%E0%B4%95%E0%B5%88%E0%B4%A4%E0%B4%9A%E0%B5%8D%E0%B4%9A%E0%B4%95%E0%B5%8D%E0%B4%95.jpg"
+    },
+    {
+      "name": "Orange",
+      "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e3/Oranges_-_whole-halved-segment.jpg/500px-Oranges_-_whole-halved-segment.jpg",
+      "credit": "Ivar Leidus, CC BY-SA 4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Oranges_-_whole-halved-segment.jpg"
+    },
+    {
+      "name": "Grapes",
+      "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/53/Grapes%2C_Rostov-on-Don%2C_Russia.jpg/500px-Grapes%2C_Rostov-on-Don%2C_Russia.jpg",
+      "credit": "Vyacheslav Argenberg, CC BY 4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Grapes,_Rostov-on-Don,_Russia.jpg"
+    },
+    {
+      "name": "Kiwi",
+      "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b8/Kiwi_%28Actinidia_chinensis%29_1_Luc_Viatour.jpg/500px-Kiwi_%28Actinidia_chinensis%29_1_Luc_Viatour.jpg",
+      "credit": "Luc Viatour, CC BY-SA 2.5",
+      "source": "https://commons.wikimedia.org/wiki/File:Kiwi_(Actinidia_chinensis)_1_Luc_Viatour.jpg"
+    },
+    {
+      "name": "Peach",
+      "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9e/Autumn_Red_peaches.jpg/500px-Autumn_Red_peaches.jpg",
+      "credit": "Jack Dykinga, USDA, Public domain",
+      "source": "https://commons.wikimedia.org/wiki/File:Autumn_Red_peaches.jpg"
+    }
+  ]
+}
