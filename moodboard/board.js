@@ -222,7 +222,7 @@ function renderBody(n, rec) {
       body.innerHTML = '';
       break;
     case 'draw':
-      body.innerHTML = `<svg viewBox="0 0 ${n.vw || 1} ${n.vh || 1}" preserveAspectRatio="xMidYMid meet">${(n.strokes || []).map(st => `<path d="${smoothPath(st.p)}" stroke="${esc(st.c)}" stroke-width="${st.w}"/>`).join('')}</svg>`;
+      body.innerHTML = `<svg viewBox="0 0 ${n.vw || 1} ${n.vh || 1}" preserveAspectRatio="xMidYMid meet">${(n.strokes || []).map(st => st.g ? shardUse(st) : `<path d="${smoothPath(st.p)}" stroke="${esc(st.c)}" stroke-width="${st.w}"/>`).join('')}</svg>`;
       break;
   }
 }
@@ -775,7 +775,7 @@ function renderInspector() {
       <div class="row"><button class="btn" id="iCopy">Copy hex codes</button>${ro ? '' : '<button class="btn" id="iAse">Import .ase</button>'}<button class="btn" id="iAseOut">Export .ase</button><button class="btn" id="iSort">Sort by lightness</button></div>
       <p class="hint">.ase is Adobe’s swatch format: it works with Adobe Color libraries, Illustrator and Photoshop.</p>`;
   }
-  if (n.type === 'draw') h += `<p class="hint">${(n.strokes || []).length} stroke${(n.strokes || []).length === 1 ? '' : 's'}. Drag the corner to scale it.</p>${ro ? '' : '<div class="row"><button class="btn pri" id="iDraw">Keep drawing</button></div>'}`;
+  if (n.type === 'draw') h += `<p class="hint">${(n.strokes || []).length} mark${(n.strokes || []).length === 1 ? '' : 's'}. Drag the corner to scale it.</p>${ro ? '' : '<div class="row"><button class="btn pri" id="iDraw">Keep drawing</button></div>'}`;
   if (n.type === 'color') {
     const [r, g, b] = hexToRgb(n.hex), [hh, ss, ll] = rgbToHsl(r, g, b);
     h += `<div class="big-sw" id="iBig" style="background:${esc(n.hex)};cursor:${ro ? 'default' : 'pointer'}"></div>
@@ -826,7 +826,7 @@ function renderInspector() {
   on('iSort', 'click', () => { n.colors = [...(n.colors || [])].sort((a, b) => lum(a) - lum(b)); renderNode(n); renderInspector(); commit(); });
   on('iBig', 'click', e => { if (readOnly) return; openPicker(n.hex, e.target, hex => { n.hex = hex; n.title = hex.toUpperCase(); renderNode(n); e.target.style.background = hex; }); });
   on('iCopy1', 'click', () => copyText(n.hex.toUpperCase()));
-  on('iDraw', 'click', () => { pen.erase = false; setTool('draw'); sketchId = n.id; });
+  on('iDraw', 'click', () => { pen.mode = 'pen'; setTool('draw'); sketchId = n.id; });
   on('iDup', 'click', () => duplicate(ns));
   on('iDel', 'click', deleteSelection);
   insp.querySelectorAll('[data-ren]').forEach(inp => {
@@ -885,6 +885,9 @@ const ICON = {
   pick: '<path d="m2 22 1-1h3l9-9M3 21v-3l9-9m3-6 4 4-2.5 2.5-4-4L15 3Z"/>',
   draw: '<path d="M4 20c3-1 4-5 7-9s5-6 7-5-1 4-3 7-3 6-1 6 3-2 4-3"/>',
   pen: '<path d="M4 20 15 9l3 3L7 23H4Z" transform="translate(0 -3)"/><path d="m15 6 3-3 3 3-3 3"/>',
+  shard: '<path d="M12 2 6 7l1.5 11L11 22h3l3-4 1-10Z"/><path d="m6 7 7 3 5-2M13 10l1 12"/>',
+  move: '<path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>',
+  undo: '<path d="M8 5 4 9l4 4"/><path d="M4 9h10a5.5 5.5 0 0 1 0 11H9"/>',
   erase: '<path d="M8 20h12M4.5 15.5 14 6l5 5-7.5 7.5a2 2 0 0 1-2.8 0L4.5 18.3a2 2 0 0 1 0-2.8Z"/>'
 };
 const TOOLS = [['select', 'Move', 'V'], ['hand', 'Hand (hold Space)', ''], '|', ['upload', 'Add files', 'U'], ['note', 'Note', ''], ['text', 'Text', 'T'], ['link', 'Link', 'L'], ['palette', 'Palette', 'P'], ['section', 'Section', 'S'], ['draw', 'Draw', 'D'], '|', ['pick', 'Colour picker', 'I']];
@@ -899,7 +902,7 @@ function setTool(t) {
   if (readOnly && !['select', 'hand'].includes(t)) return;
   if (tool === 'draw' && t !== 'draw') { sketchId = null; cancelInk(); }
   tool = t;
-  vp.className = 'tool-' + (['note', 'text', 'link', 'palette', 'section'].includes(t) ? 'place' : t) + (t === 'draw' && pen.erase ? ' erasing' : '');
+  vp.className = 'tool-' + (['note', 'text', 'link', 'palette', 'section'].includes(t) ? 'place' : t) + (t === 'draw' && pen.mode === 'erase' ? ' erasing' : '');
   if (board) applyLook();
   $('#tip').hidden = true;
   if (t === 'draw') { const one = sel.size === 1 ? byId([...sel][0]) : null; if (one && one.type === 'palette' && one.colors && one.colors.length) pen.swatches = one.colors.slice(0, 8); if (one && one.type === 'draw') sketchId = one.id; }
@@ -1152,7 +1155,7 @@ function pickHover(e) {
    cheaper styluses that work like one), only the stylus draws: fingers and palms never leave
    marks, two fingers pan and pinch. With a plain rubber-tip stylus or a finger, touch draws, but a
    large contact (a palm), or any extra touch once a stroke is under way, is ignored. */
-const pen = { color: '#ecebe8', size: 4, erase: false, swatches: ['#ecebe8', '#1f1f1d', '#d97757', '#6c9cff', '#63c763', '#c7c729'], stylusOnly: !!lsGet('moodboard-pen') };
+const pen = { color: '#ecebe8', size: 4, mode: 'pen', gem: 'emerald', lay: 'out', big: 60, swatches: ['#ecebe8', '#1f1f1d', '#d97757', '#6c9cff', '#63c763', '#c7c729'], stylusOnly: !!lsGet('moodboard-pen') };
 let ink = null, sketchId = null, lastPen = 0;
 const gest = new Map();
 let gestStart = null;
@@ -1174,7 +1177,7 @@ function drawDown(e) {
     }
     if (gest.size) { addGesture(e); return; }
   } else if (gest.size) { gest.clear(); gestStart = null; }
-  ink = { id: e.pointerId, type: e.pointerType, t0: Date.now(), sx: e.clientX, sy: e.clientY, pts: [], erased: new Set() };
+  ink = { id: e.pointerId, type: e.pointerType, t0: Date.now(), sx: e.clientX, sy: e.clientY, pts: [], erased: new Set(), seed: Math.random() * 1e6 | 0 };
   addInkPoint(e);
 }
 function addGesture(e) {
@@ -1203,7 +1206,9 @@ function addInkPoint(e) {
   const last = ink.pts[ink.pts.length - 1];
   if (last && Math.hypot(w.x - last.x, w.y - last.y) < 0.6 / view.z) return;
   ink.pts.push(w);
-  if (pen.erase) { eraseAt(w); return; }
+  if (pen.mode === 'erase') { eraseAt(w); return; }
+  if (pen.mode === 'move') { dragShard(w); return; }
+  if (pen.mode === 'shard') { if (!ink.raf) ink.raf = requestAnimationFrame(showShards); return; }
   const r = vp.getBoundingClientRect();
   const flat = []; ink.pts.forEach(p => flat.push(p.x, p.y));
   inkSvg.innerHTML = `<path d="${smoothPath(flat, view.z, view.z, view.x, view.y)}" stroke="${esc(pen.color)}" stroke-width="${pen.size * view.z}"/>`;
@@ -1213,11 +1218,16 @@ function drawUp(e) {
   if (!ink || e.pointerId !== ink.id) return;
   if (e.pointerType === 'pen') lastPen = Date.now();
   const st = ink; ink = null; inkSvg.innerHTML = '';
-  if (pen.erase) { if (st.erased.size) { st.erased.forEach(id => { const n = byId(id); if (n) normaliseSketch(n); }); commit(); } return; }
+  if (pen.mode === 'erase') { if (st.erased.size) { st.erased.forEach(id => { const n = byId(id); if (n) normaliseSketch(n); }); commit(); } return; }
+  if (pen.mode === 'move') { if (st.held && st.pts.length > 1) { normaliseSketch(st.held.n); commit(); } return; }
   if (!st.pts.length) return;
+  if (pen.mode === 'shard') { paintShards({ pts: st.pts, lay: pen.lay, big: pen.big, gem: pen.gem, seed: st.seed, flip: false }); return; }
   addStroke(simplify(st.pts, 0.7 / view.z));
 }
-function cancelInk() { ink = null; inkSvg.innerHTML = ''; }
+function cancelInk() {
+  if (ink && ink.held) { const h = ink.held; h.st.p = h.p; h.st.w = h.w; redrawSketch(h.n); }
+  ink = null; inkSvg.innerHTML = '';
+}
 
 /* Ramer-Douglas-Peucker, to keep stored strokes small */
 function simplify(pts, eps) {
@@ -1233,17 +1243,18 @@ function simplify(pts, eps) {
   return pts.filter((p, i) => keep[i]);
 }
 const sketchScale = n => n.w / (n.vw || 1);
-function addStroke(pts) {
+function addStroke(pts) { addMarks([{ c: pen.color, w: pen.size, p: pts.flatMap(p => [p.x, p.y]) }]); }
+/* marks come in canvas units and are stored in the sketch's own units */
+function addMarks(marks) {
   let n = sketchId && byId(sketchId);
-  const bx = pts.reduce((m, p) => ({ x0: Math.min(m.x0, p.x), y0: Math.min(m.y0, p.y), x1: Math.max(m.x1, p.x), y1: Math.max(m.y1, p.y) }), { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 });
+  const bx = marks.flatMap(m => m.p.reduce((a, v, i) => (i % 2 ? a[a.length - 1].y = v : a.push({ x: v }), a), [])).reduce((m, p) => ({ x0: Math.min(m.x0, p.x), y0: Math.min(m.y0, p.y), x1: Math.max(m.x1, p.x), y1: Math.max(m.y1, p.y) }), { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 });
   /* keep adding to the sketch you're working on while you stay near it; start a new one further away */
   if (n) { const m = 260; if (bx.x1 < n.x - m || bx.x0 > n.x + n.w + m || bx.y1 < n.y - m || bx.y0 > n.y + n.h + m) n = null; }
   if (!n) n = board.nodes.find(o => o.type === 'draw' && bx.x0 >= o.x && bx.x1 <= o.x + o.w && bx.y0 >= o.y && bx.y1 <= o.y + o.h);
   if (!n) { n = addNode({ type: 'draw', title: 'Sketch', strokes: [], vw: 1, vh: 1, x: bx.x0, y: bx.y0 - HDR, w: 1, h: 1 + HDR }); }
   sketchId = n.id;
   const s = sketchScale(n), ox = n.x, oy = n.y + HDR + outsH(n);
-  const flat = []; pts.forEach(p => flat.push(+((p.x - ox) / s).toFixed(1), +((p.y - oy) / s).toFixed(1)));
-  n.strokes = [...(n.strokes || []), { c: pen.color, w: +(pen.size / s).toFixed(2), p: flat }];
+  n.strokes = [...(n.strokes || []), ...marks.map(m => ({ ...m, w: +(m.w / s).toFixed(2), p: m.p.map((v, i) => +((v - (i % 2 ? oy : ox)) / s).toFixed(1)) }))];
   normaliseSketch(n);
   commit();
 }
@@ -1279,22 +1290,124 @@ function eraseAt(w) {
   });
 }
 
+/* ============================== shard brush ==============================
+   Paints crystals from the direction of the stroke alone: no pressure or tilt, because cheap pencils don't send any.
+   A short stroke is one shard, drawn from its foot to its tip. Every run of a zigzag is one shard. A long line is a
+   row of them, lying along it, standing out from it, or both. A shard is a stroke with two points (foot, tip), a
+   width `w`, a crystal `g` and a mirror flag `f`, so erasing, scaling and saving treat it like any other stroke. */
+const GEMS = { sunbeam: 'Sunbeam', emerald: 'Emerald', shadow: 'Shadowshard', rainbow: 'Rainbow', quartz: 'Quartz' }, GEM_W = 263, GEM_H = 560;
+const gemOf = g => Object.hasOwn(GEMS, g) ? g : 'quartz';
+/* each picture is loaded once and reused, so nothing flickers while painting */
+function shardUse(st) {
+  if (!$('#gems')) document.body.insertAdjacentHTML('beforeend', `<svg id="gems" width="0" height="0" style="position:absolute" aria-hidden="true"><defs>${Object.keys(GEMS).map(g => `<image id="gem-${g}" href="shards/${g}.webp" x="${-GEM_W / 2}" y="${-GEM_H}" width="${GEM_W}" height="${GEM_H}" preserveAspectRatio="none"/>`).join('')}</defs></svg>`);
+  const [x, y, tx, ty] = st.p, L = Math.hypot(tx - x, ty - y), a = Math.atan2(ty - y, tx - x) * 180 / Math.PI + 90;
+  return `<use href="#gem-${gemOf(st.g)}" transform="translate(${+x} ${+y}) rotate(${a.toFixed(1)}) scale(${((st.f ? -1 : 1) * st.w / GEM_W).toFixed(4)} ${(L / GEM_H).toFixed(4)})"/>`;
+}
+/* evenly spaced points along a stroke */
+function evenly(pts, step) {
+  const out = [pts[0]]; let last = pts[0];
+  for (const p of pts) { let d; while ((d = Math.hypot(p.x - last.x, p.y - last.y)) >= step) { last = { x: last.x + (p.x - last.x) * step / d, y: last.y + (p.y - last.y) * step / d }; out.push(last); } }
+  return out;
+}
+/* which side of a line is outside: away from the middle of a curve, upwards for a straight one. 1 = left of the direction of travel */
+function outside(q) {
+  let A = 0, len = 0; const a = q[0], b = q[q.length - 1];
+  q.forEach((p, i) => { const n = q[(i + 1) % q.length]; A += (p.x * n.y - n.x * p.y) / 2; if (i < q.length - 1) len += Math.hypot(n.x - p.x, n.y - p.y); });
+  if (Math.abs(A) > 0.02 * len * len) return A > 0 ? 1 : -1;
+  const dx = b.x - a.x, dy = b.y - a.y;
+  return (Math.abs(dx) > 0.3 * Math.abs(dy) ? dx : dy) >= 0 ? 1 : -1;
+}
+function layShards({ pts, lay, big, gem, seed, flip }) {
+  const rnd = (i, k) => { const v = Math.sin((seed % 9973) + i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
+  const shard = (x, y, a, L, i) => ({ g: gem, f: rnd(i, 7) > .5 ? 1 : 0, w: L * (.36 + .16 * rnd(i, 8)), p: [x, y, x + Math.cos(a) * L, y + Math.sin(a) * L] });
+  const from = (a, b, i) => shard(a.x, a.y, Math.atan2(b.y - a.y, b.x - a.x), Math.hypot(b.x - a.x, b.y - a.y), i);
+  const step = big / 10, q = evenly(pts, step), n = q.length, end = pts[pts.length - 1], far = Math.hypot(end.x - pts[0].x, end.y - pts[0].y);
+  if (n < 3) return [shard(pts[0].x, pts[0].y, -Math.PI / 2 + (rnd(0, 1) - .5) * .5 + (flip ? Math.PI : 0), big * .8, 0)];   // a tap
+  /* sharp turns split a scribble into runs */
+  const K = 2, turn = i => { const a = q[i - K], b = q[i], c = q[i + K], v = Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(b.y - a.y, b.x - a.x); return Math.abs(Math.atan2(Math.sin(v), Math.cos(v))); };
+  const cuts = [0];
+  for (let i = K; i < n - K; i++) { const t = turn(i); if (t > 1.7 && i - cuts[cuts.length - 1] > K && t >= (i + 1 < n - K ? turn(i + 1) : 0)) cuts.push(i); }
+  cuts.push(n - 1);
+  const out = [];
+  if (cuts.length > 3) {
+    const runs = cuts.slice(1).map((c, i) => [q[cuts[i]], q[c]]), mid = runs.map(([a, b]) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })), side = outside(mid) * (flip ? -1 : 1);
+    let was = null;
+    runs.forEach(([a, b], i) => {
+      const L = Math.hypot(b.x - a.x, b.y - a.y), m = mid[i], u = mid[Math.max(0, i - 2)], v = mid[Math.min(mid.length - 1, i + 2)];
+      if (L < big * .2 || (was && Math.hypot(m.x - was.x, m.y - was.y) < L * .12)) return;
+      was = m;
+      out.push(((b.x - a.x) * (v.y - u.y) - (b.y - a.y) * (v.x - u.x)) * side > 0 ? from(a, b, i) : from(b, a, i));
+    });
+    return out;
+  }
+  if ((n - 1) * step < big * 1.8 && far > big * .2) return [flip ? from(end, pts[0], 0) : from(pts[0], end, 0)];
+  const side = outside(q) * (flip ? -1 : 1), total = (n - 1) * step;
+  const at = s => { const i = clamp(Math.round(s / step), 0, n - 1), a = q[Math.max(0, i - 4)], b = q[Math.min(n - 1, i + 4)]; return { ...q[i], a: Math.atan2(b.y - a.y, b.x - a.x) }; };
+  const small = s => { const t = clamp(Math.min(s, total - s) / (big * 1.6), 0, 1); return .45 + .55 * t * (2 - t); };   // rows start and end small
+  const lying = (size, gap, id) => { const row = []; for (let s = size * .3, i = id; s < total; i++) { const p = at(s), L = size * (.75 + .5 * rnd(i, 1)) * small(s), a = p.a + (rnd(i, 2) - .5) * .45 + (flip ? Math.PI : 0), o = (rnd(i, 3) - .5) * size * .25; row.push(shard(p.x - Math.cos(a) * L / 2 + Math.sin(p.a) * o, p.y - Math.sin(a) * L / 2 - Math.cos(p.a) * o, a, L, i)); s += size * gap * (.8 + .4 * rnd(i, 4)); } return row; };
+  const standing = (size, gap, id) => { const row = []; for (let s = 0, i = id; s <= total; i++) { const p = at(s), L = size * (.6 + .7 * rnd(i, 1)) * small(s), a = p.a - side * Math.PI / 2 + (rnd(i, 2) - .5) * .55; row.push(shard(p.x - Math.cos(a) * L * .15, p.y - Math.sin(a) * L * .15, a, L, i)); s += size * gap * (.7 + .6 * rnd(i, 4)); } return row.sort((a, b) => b.w - a.w); };
+  if (lay === 'along') return lying(big, .6, 0);
+  if (lay === 'out') return standing(big, .26, 0);
+  return [...standing(big * .8, .3, 500), ...lying(big, .75, 0)];
+}
+function showShards() {
+  if (!ink || pen.mode !== 'shard') return;
+  ink.raf = 0;
+  const l = layShards({ pts: ink.pts, lay: pen.lay, big: pen.big, gem: pen.gem, seed: ink.seed, flip: false });
+  inkSvg.innerHTML = `<g transform="translate(${view.x} ${view.y}) scale(${view.z})">${l.map(shardUse).join('')}</g>`;
+}
+let lastLay = null;
+function paintShards(o) { addMarks(layShards(o)); lastLay = { o, at: hist.stack[hist.i] }; }
+/* the guess was wrong: put the last stroke's shards the other way round */
+function flipShards() {
+  if (!lastLay || lastLay.at !== hist.stack[hist.i]) return toast('Flip works on the shards you just painted.');
+  const o = { ...lastLay.o, flip: !lastLay.o.flip }; undo(); paintShards(o);
+}
+const redrawSketch = n => { const rec = els.get(n.id); if (rec) rec.sig = null; renderNode(n); };
+/* Move: pick up the shard under the pencil; near its tip, only the tip moves, which turns and stretches it */
+function dragShard(w) {
+  if (!ink.held) {
+    if (ink.pts.length > 1) return;
+    const r = 12 / view.z; let hit = null;
+    [...board.nodes].filter(n => n.type === 'draw').sort((a, b) => (b.z || 0) - (a.z || 0)).some(n => {
+      const s = sketchScale(n), x = (w.x - n.x) / s, y = (w.y - n.y - HDR - outsH(n)) / s;
+      const st = [...(n.strokes || [])].reverse().find(st => { if (!st.g) return false; const [ax, ay, bx, by] = st.p, vx = bx - ax, vy = by - ay, t = clamp(((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy || 1), 0, 1); return Math.hypot(x - ax - vx * t, y - ay - vy * t) < st.w / 2 + r / s && (hit = { t }); });
+      return st && (hit = { n, st, s, p: st.p, w: st.w, tip: hit.t > .75, from: w });
+    });
+    ink.held = hit; return;
+  }
+  const { n, st, s, p, w: w0, tip, from } = ink.held, dx = (w.x - from.x) / s, dy = (w.y - from.y) / s;
+  st.p = p.map((v, i) => +(v + (tip && i < 2 ? 0 : i % 2 ? dy : dx)).toFixed(1));
+  if (tip) st.w = +(w0 * Math.hypot(st.p[2] - p[0], st.p[3] - p[1]) / (Math.hypot(p[2] - p[0], p[3] - p[1]) || 1)).toFixed(2);
+  redrawSketch(n);
+}
+const LAYS = [['along', 'Lying', 'Long lines lay shards along the line'], ['out', 'Standing', 'Long lines grow shards out of the line'], ['mix', 'Both', 'Big ones lying, smaller ones standing behind']];
+const shardBar = () => `${Object.entries(GEMS).map(([g, t]) => `<button class="gem ${pen.gem === g ? 'on' : ''}" data-g="${g}" title="${t}" aria-label="${t}" aria-pressed="${pen.gem === g}"><img alt="" src="shards/${g}.webp"></button>`).join('')}<span class="tsep"></span>
+    ${LAYS.map(([k, t, h]) => `<button class="chip ${pen.lay === k ? 'on' : ''}" data-l="${k}" title="${h}" aria-pressed="${pen.lay === k}">${t}</button>`).join('')}<button class="chip" id="dFlip" title="Point the shards you just painted the other way">Flip</button><span class="tsep"></span>
+    <input type="range" id="dBig" min="12" max="200" value="${pen.big}" aria-label="Shard size" title="Shard size">`;
+function wireShardBar(bar) {
+  bar.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { pen.gem = b.dataset.g; renderDrawbar(); });
+  bar.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { pen.lay = b.dataset.l; renderDrawbar(); });
+  $('#dFlip').onclick = flipShards;
+  $('#dBig').oninput = e => { pen.big = +e.target.value; };
+}
+
 /* the floating bar above the toolbar while drawing */
 function renderDrawbar() {
   const bar = $('#drawbar');
   if (tool !== 'draw') { bar.hidden = true; return; }
   bar.hidden = false;
   const ic = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
-  bar.innerHTML = `<button class="tb ${pen.erase ? '' : 'on'}" id="dPen" title="Pen (D)">${ic('pen')}</button><button class="tb ${pen.erase ? 'on' : ''}" id="dErase" title="Eraser (E)">${ic('erase')}</button><span class="tsep"></span>
-    ${pen.swatches.map(c => `<button class="dot ${c === pen.color && !pen.erase ? 'on' : ''}" data-c="${esc(c)}" style="background:${esc(c)}" aria-label="${esc(c)}"></button>`).join('')}<button class="dot" id="dMore" title="Pick any colour" style="background:conic-gradient(red,#ff0,lime,cyan,blue,#f0f,red)"></button><span class="tsep"></span>
-    ${[2, 4, 9].map(z => `<button class="sz ${pen.size === z ? 'on' : ''}" data-z="${z}" aria-label="Size ${z}"><i style="width:${z + 3}px;height:${z + 3}px"></i></button>`).join('')}<span class="tsep"></span>
+  bar.innerHTML = `${[['pen', 'Pen (D)'], ['shard', 'Shard brush (B)'], ['move', 'Move a shard: drag it, or drag its tip to turn and stretch it'], ['erase', 'Eraser (E)']].map(([k, t]) => `<button class="tb ${pen.mode === k ? 'on' : ''}" data-m="${k}" title="${t}" aria-label="${t}">${ic(k)}</button>`).join('')}<button class="tb" id="dUndo" title="Undo" aria-label="Undo">${ic('undo')}</button><span class="tsep"></span>
+    ${pen.mode === 'shard' ? shardBar() : `${pen.swatches.map(c => `<button class="dot ${c === pen.color && pen.mode === 'pen' ? 'on' : ''}" data-c="${esc(c)}" style="background:${esc(c)}" aria-label="${esc(c)}"></button>`).join('')}<button class="dot" id="dMore" title="Pick any colour" style="background:conic-gradient(red,#ff0,lime,cyan,blue,#f0f,red)"></button><span class="tsep"></span>
+    ${[2, 4, 9].map(z => `<button class="sz ${pen.size === z ? 'on' : ''}" data-z="${z}" aria-label="Size ${z}"><i style="width:${z + 3}px;height:${z + 3}px"></i></button>`).join('')}`}<span class="tsep"></span>
     <button class="chip ${pen.stylusOnly ? 'on' : ''}" id="dStylus" title="When on, fingers and palms never draw">Stylus only</button>
     <button class="chip" id="dDone">Done</button>`;
-  bar.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { pen.color = b.dataset.c; pen.erase = false; setTool('draw'); });
+  bar.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { pen.color = b.dataset.c; pen.mode = 'pen'; setTool('draw'); });
   bar.querySelectorAll('[data-z]').forEach(b => b.onclick = () => { pen.size = +b.dataset.z; renderDrawbar(); });
-  $('#dPen').onclick = () => { pen.erase = false; setTool('draw'); };
-  $('#dErase').onclick = () => { pen.erase = true; setTool('draw'); };
-  $('#dMore').onclick = e => openPicker(pen.color, e.target, hex => { pen.color = hex; pen.erase = false; if (!pen.swatches.includes(hex)) pen.swatches = [hex, ...pen.swatches].slice(0, 8); });
+  bar.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { pen.mode = b.dataset.m; setTool('draw'); if (pen.mode === 'move') toast('Drag a shard to move it. Drag its tip to turn and stretch it.'); });
+  $('#dUndo').onclick = undo;
+  if (pen.mode === 'shard') wireShardBar(bar); else $('#dMore').onclick = e => openPicker(pen.color, e.target, hex => { pen.color = hex; pen.mode = 'pen'; if (!pen.swatches.includes(hex)) pen.swatches = [hex, ...pen.swatches].slice(0, 8); });
   $('#dStylus').onclick = () => { pen.stylusOnly = !pen.stylusOnly; lsSet('moodboard-pen', pen.stylusOnly ? 1 : 0); renderDrawbar(); toast(pen.stylusOnly ? 'Only a stylus draws. Two fingers pan and zoom.' : 'Touch draws too. Two fingers pan and zoom; palms are ignored.'); };
   $('#dDone').onclick = () => setTool('select');
 }
@@ -1390,8 +1503,10 @@ window.addEventListener('keydown', e => {
   if (k === 'enter' && sel.size === 1) { const n = byId([...sel][0]); if (n.type === 'note' || n.type === 'text') { e.preventDefault(); editText(n); } return; }
   if (e.key.startsWith('Arrow') && sel.size && !readOnly) { e.preventDefault(); const st = e.shiftKey ? 10 : 1; board.nodes.filter(n => sel.has(n.id)).forEach(n => { if (k === 'arrowleft') n.x -= st; if (k === 'arrowright') n.x += st; if (k === 'arrowup') n.y -= st; if (k === 'arrowdown') n.y += st; }); refresh(); clearTimeout(nudgeT); nudgeT = setTimeout(commit, 400); return; }
   if (mod) return;
-  if (k === 'e') { pen.erase = true; setTool('draw'); return; }
-  if (k === 'd') { pen.erase = false; setTool('draw'); return; }
+  if (k === 'e') { pen.mode = 'erase'; setTool('draw'); return; }
+  if (k === 'd') { pen.mode = 'pen'; setTool('draw'); return; }
+  if (k === 'b') { pen.mode = 'shard'; setTool('draw'); return; }
+  if ((k === '[' || k === ']') && pen.mode === 'shard') { pen.big = clamp(Math.round(pen.big * (k === ']' ? 1.2 : 1 / 1.2)), 12, 200); renderDrawbar(); return; }
   if (k === '[' || k === ']') { const zs = [2, 4, 9], i = zs.indexOf(pen.size); pen.size = zs[clamp(i + (k === ']' ? 1 : -1), 0, 2)]; renderDrawbar(); return; }
   const map = { v: 'select', t: 'text', l: 'link', p: 'palette', s: 'section', i: 'pick', u: 'upload' };
   if (map[k]) setTool(map[k]);
@@ -1502,7 +1617,7 @@ function runAdd(act) {
   if (act.startsWith('f:')) { const fi = $('#fileIn'); fi.accept = act.slice(2); addAt = addPt; fi.click(); return; }
   if (act === 'extract') { const n = byId([...sel][0]); if (n) paletteFromNode(n); return; }
   if (act === 'frame') return frameSelected();
-  if (act === 'draw') { pen.erase = false; return setTool('draw'); }
+  if (act === 'draw') { pen.mode = 'pen'; return setTool('draw'); }
   placeNode(act, addPt);
 }
 document.addEventListener('pointerdown', e => { if (!addEl.hidden && !addEl.contains(e.target)) closeAdd(); }, true);
