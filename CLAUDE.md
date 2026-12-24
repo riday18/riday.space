@@ -68,3 +68,7 @@ Personal portfolio for Riday Raheja, a 3D artist (product visualization, motion 
 - Anyone can ask for an account with a username and password; Riday (role `owner`) approves them under the round button, People. Boards and files are private to each account.
 - Each board has its own look (`board.look`: background, pattern, corners, node names, wires), set from the palette button; presets are `LOOKS` in `board.js`. Pictures can carry words (`cap`, `capSize`).
 - Share button: one view-only link per board (`/moodboard/#view=<token>`, D1 table `shares`), no account needed. The Worker's `shared/` route only gives that board and the files on it; turning the link off kills it for good (a new one gets a new token).
+
+## Crew (crew/)
+
+- Job list that lets Riday's Claude send work to Claude agents on another person's computer. A separate Worker `crew` + D1 database `crew`, not part of the site and not deployed by its build. How it works, keys and adding people: `crew/README.md`. Never commit a key.
