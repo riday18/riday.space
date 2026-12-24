@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trackpad scale</title>
+<style>
+  :root{color-scheme:dark;--bg:#0b0b0c;--fg:#f2f2f2;--mut:#9a9aa0;--line:#26262a;--card:#161618}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;background:var(--bg);color:var(--fg);font:17px/1.5 -apple-system,system-ui,"Helvetica Neue",Arial,sans-serif;display:grid;place-items:center;padding:24px;-webkit-user-select:none;user-select:none}
+  main{width:min(620px,100%);display:grid;gap:24px}
+  h1{font-weight:500;font-size:22px;margin:0;color:var(--mut);text-align:center}
+  #pad{height:min(46vh,360px);border:1px solid var(--line);border-radius:24px;background:var(--card);display:grid;place-content:center;text-align:center;padding:20px;cursor:pointer}
+  #pad.held{border-color:var(--fg)}
+  #reading{font-size:clamp(56px,16vw,112px);font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
+  #status{color:var(--mut);margin:16px 0 0;min-height:1.5em}
+  ol{margin:0;padding-left:1.3em;color:var(--mut)}
+  li+li{margin-top:6px}
+  b,kbd{color:var(--fg);font-weight:500}
+  kbd{font:500 14px ui-monospace,Menlo,monospace;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:2px 7px}
+  input{font:inherit;width:5.5em;padding:4px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Trackpad scale</h1>
+  <div id="pad"><div id="reading">0</div><p id="status" role="status">Click here and keep holding</p></div>
+  <ol id="help">
+    <li><b>Click the box and keep the trackpad pressed</b> with one finger, as lightly and steadily as you can.</li>
+    <li>Press <kbd>space</kbd> with your other hand to zero it.</li>
+    <li>Without moving that finger, rest the object on the trackpad. Put paper under anything metal.</li>
+    <li>First time only: use something you know the weight of, <label><input id="known" type="number" min="1" step="any" value="100"> grams</label>, and press <kbd>return</kbd> while it's on the trackpad.</li>
+  </ol>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const MAX = 3; // webkitForce: 1 = click, 2 = force click, 3 = as hard as Safari reports
+// shortcut: treats force as linear in weight, add more calibration points if heavy and light objects disagree
+const weigh = (force, zero, gramsPerForce) => (force - zero) * gramsPerForce;
+const calibrate = (force, zero, grams) => force - zero > 0.02 && grams > 0 ? grams / (force - zero) : null;
+console.assert(weigh(1.5, 1.25, calibrate(1.75, 1.25, 100)) === 50 && calibrate(1, 1, 100) === null, 'scale maths is wrong');
+
+let held = false, raw = 0, force = 0, zero = null;
+let gramsPerForce = null;
+try { gramsPerForce = Number(localStorage.getItem('scale-grams-per-force')) || null; } catch {} // storage can be blocked
+
+const say = text => { $('status').textContent = text; };
+
+function draw(){
+  if (!held) return;
+  force += (raw - force) * 0.12; // steadies finger wobble
+  if (raw >= MAX) $('reading').textContent = 'max';
+  else if (zero === null) $('reading').textContent = '–';
+  else if (gramsPerForce) $('reading').textContent = Math.round(weigh(force, zero, gramsPerForce)) + ' g';
+  else $('reading').textContent = (force - zero).toFixed(2);
+  requestAnimationFrame(draw);
+}
+
+function release(){
+  if (!held) return;
+  held = false;
+  $('pad').classList.remove('held');
+  say('Click here and keep holding');
+}
+
+if (!('WEBKIT_FORCE_AT_MOUSE_DOWN' in MouseEvent)) {
+  $('reading').textContent = '–';
+  say('Open this page in Safari on a MacBook. Other browsers can’t read trackpad pressure.');
+  $('help').hidden = true;
+} else {
+  $('pad').addEventListener('webkitmouseforcewillbegin', e => e.preventDefault()); // no dictionary pop-up
+  $('pad').addEventListener('mousedown', e => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    held = true; zero = null; raw = force = e.webkitForce;
+    $('pad').classList.add('held');
+    say('Hold steady, then press space to zero');
+    requestAnimationFrame(draw);
+  });
+  addEventListener('webkitmouseforcechanged', e => { if (held) raw = e.webkitForce; });
+  addEventListener('mouseup', release);
+  addEventListener('blur', release);
+  addEventListener('keydown', e => {
+    if (!held || (e.code !== 'Space' && e.key !== 'Enter')) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    if (e.code === 'Space') {
+      zero = force;
+      say(gramsPerForce ? 'Zeroed. Add your object' : 'Zeroed. Add your known weight, then press return');
+    } else if (zero === null) {
+      say('Press space to zero it first');
+    } else {
+      const next = raw < MAX && calibrate(force, zero, Number($('known').value));
+      if (!next) { say('Couldn’t calibrate. Check the grams, or try a different weight'); return; }
+      gramsPerForce = next;
+      try { localStorage.setItem('scale-grams-per-force', next); } catch {}
+      say('Calibrated. Press space to zero again any time');
+    }
+  });
+}
+</script>
+</body>
+</html>
