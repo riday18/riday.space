@@ -195,6 +195,9 @@ input,textarea,select{font:inherit;font-size:16px;color:var(--ink)}
 #look button:focus-visible,#lookBtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 #lookBtn{flex:0 0 32px;width:32px;height:32px;display:grid;place-items:center;border:0;background:none;border-radius:8px;cursor:pointer;color:#d4d2cd}
 #lookBtn:hover{background:var(--panel2)}
+.ub{flex:0 0 32px;width:32px;height:32px;display:grid;place-items:center;border:0;background:none;border-radius:8px;cursor:pointer;color:#d4d2cd}
+.ub:hover{background:var(--panel2)}
+.undo:disabled,.redo:disabled{opacity:.35;cursor:default;background:none}
 @media (max-width:700px){#look{left:max(8px,env(safe-area-inset-left,0px));right:max(8px,env(safe-area-inset-right,0px));top:auto;bottom:calc(max(14px,env(safe-area-inset-bottom,0px)) + 56px);width:auto;max-height:56%}}
 .glass{background:rgba(48,48,46,.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
 #top{position:absolute;left:max(12px,env(safe-area-inset-left,0px));top:max(12px,env(safe-area-inset-top,0px));display:flex;align-items:center;gap:6px;padding:5px;z-index:20}
@@ -219,6 +222,12 @@ input,textarea,select{font:inherit;font-size:16px;color:var(--ink)}
 .tb.on .k{color:#3a2018}
 .tsep{flex:0 0 1px;background:var(--line);margin:6px 4px}
 #drawbar{position:absolute;left:50%;bottom:calc(max(14px,env(safe-area-inset-bottom,0px)) + 58px);transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:5px 7px;z-index:21;max-width:calc(100vw - 24px);overflow-x:auto;scrollbar-width:none}
+#acts{position:absolute;left:50%;bottom:calc(max(14px,env(safe-area-inset-bottom,0px)) + 62px);transform:translateX(-50%);display:flex;gap:2px;padding:4px;z-index:21;max-width:calc(100vw - 24px);overflow-x:auto;scrollbar-width:none}
+#acts button{flex:0 0 auto;min-width:44px;height:40px;padding:0 12px;border:0;border-radius:8px;background:none;font-size:13.5px;cursor:pointer;white-space:nowrap}
+#acts button:active{background:var(--panel2)}
+#acts .dan{color:var(--danger)}
+.nudge{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:4px 0 2px}
+#app:not(.touch) .to{display:none}
 #drawbar .tb{flex-basis:34px;width:34px;height:34px}
 .dot{flex:0 0 26px;width:26px;height:26px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0;box-shadow:inset 0 0 0 1px rgba(255,255,255,.15)}
 .dot.on{border-color:var(--ink)}
@@ -309,6 +318,30 @@ input,textarea,select{font:inherit;font-size:16px;color:var(--ink)}
   #picker{top:auto!important;bottom:calc(max(14px,env(safe-area-inset-bottom,0px)) + 60px)}
 }
 
+/* fingers and pencils: bigger targets, same look */
+.touch :is(#tools,#drawbar) .tb{flex-basis:44px;width:44px;height:44px}
+.touch :is(#boardBtn,#lookBtn,.ub){height:44px}
+.touch :is(#lookBtn,.ub){flex-basis:44px;width:44px}
+.touch .tb .k{display:none}
+.touch :is(.am,.mi,.btn,.chip,#zoomBox button){min-height:44px}
+.touch .chip{border-radius:22px;padding:0 14px}
+.touch #zoomBox button{min-width:44px}
+.touch .gem{flex-basis:40px;width:40px;height:44px}
+.touch .dot{flex-basis:34px;width:34px;height:34px}
+.touch .sz{flex-basis:40px;width:40px;height:44px}
+.touch #dBig{height:44px}
+.touch .tints button,.touch .swl button{min-width:36px;min-height:36px}
+.touch #drawbar{left:12px;right:12px;width:fit-content;margin:auto;transform:none;flex-wrap:wrap;justify-content:center;bottom:calc(max(14px,env(safe-area-inset-bottom,0px)) + 64px)}
+.touch #acts{bottom:calc(max(14px,env(safe-area-inset-bottom,0px)) + 64px)}
+.touch :is(#menu,#look){top:calc(max(12px,env(safe-area-inset-top,0px)) + 62px)}
+.touch #insp{max-height:calc(100% - 150px)}
+.touch .sel :is(.sock,.rz)::before{content:"";position:absolute;inset:-13px}
+.touch .wires path.hit{stroke-width:30}
+.touch :is(#drawbar,#acts):not([hidden])~#toast{bottom:calc(max(14px,env(safe-area-inset-bottom,0px)) + 124px)}
+@media (max-width:1000px){.touch #zoomBox{display:none}}
+@media (max-width:900px){.touch #saveState{display:none}}
+@media (max-width:700px){.touch :is(#menu,#look){top:auto}.touch #menu{top:calc(max(12px,env(safe-area-inset-top,0px)) + 62px)}.touch #insp{bottom:calc(max(14px,env(safe-area-inset-bottom,0px)) + 124px);max-height:34%}.touch #boardBtn{max-width:120px}}
+
 /* sign-in, account menu, people */
 #acct{position:relative;flex:0 0 28px;width:28px;height:28px;margin-right:2px;border:0;border-radius:50%;background:var(--accent);color:#1d1d1b;font-weight:700;font-size:12.5px;cursor:pointer}
 #acct i{position:absolute;right:-5px;top:-5px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--danger);color:#fff;font:600 10px/16px Inter;border:0}
@@ -355,12 +388,14 @@ input,textarea,select{font:inherit;font-size:16px;color:var(--ink)}
 
 /* share link, and the page someone sees when they open one */
 #shareBtn{margin-right:4px}
+.touch #acct{flex-basis:40px;width:40px;height:40px}
+.touch #share input{height:44px;font-size:16px}
 #share{position:absolute;width:300px;padding:14px;z-index:31}
 #share p{margin:0 0 12px;font-size:13px;line-height:1.5;color:#cfcdc8}
 #share .row{margin:0}
 #share input{width:100%;height:34px;margin-bottom:10px;padding:0 9px;background:#262624;border:1px solid #5a5953;border-radius:7px;font-size:13px;outline:none;user-select:text;-webkit-user-select:text}
 #shareBtn:focus-visible,#share :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.shared :is(#tools,#lookBtn,.sock.v,.rz){display:none!important}
+.shared :is(#tools,#lookBtn,.ub,.sock.v,.rz){display:none!important}
 .shared #boardBtn{pointer-events:none}
 .shared #boardBtn svg{display:none}
 .shared #vp,.shared .nh,.shared .nb{cursor:grab}
@@ -383,6 +418,8 @@ input,textarea,select{font:inherit;font-size:16px;color:var(--ink)}
   <div id="top" class="glass">
     <button id="boardBtn" aria-haspopup="true" title="Boards"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 17.5h7M17.5 14v7"/></svg><span id="boardName">Untitled board</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m6 9 6 6 6-6"/></svg></button>
     <button id="lookBtn" title="Look of this board" aria-label="Look of this board"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a9 9 0 1 0 0 18c1.500 0 2-1 2-2 0-1.600-1.200-1.800-1.200-3 0-.900.700-1.500 1.700-1.500H17a4 4 0 0 0 4-4C21 6.300 17 3 12 3z"/><circle cx="7.500" cy="11" r="1"/><circle cx="11" cy="7.300" r="1"/><circle cx="15.800" cy="8.300" r="1"/></svg></button>
+    <button id="undoBtn" class="ub undo" title="Undo (Ctrl Z)" aria-label="Undo" disabled><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5 4 9l4 4"/><path d="M4 9h10a5.5 5.5 0 0 1 0 11H9"/></svg></button>
+    <button id="redoBtn" class="ub redo" title="Redo (Ctrl Shift Z)" aria-label="Redo" disabled><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 5 4 4-4 4"/><path d="M20 9H10a5.5 5.5 0 0 0 0 11h5"/></svg></button>
     <span id="saveState">Loading…</span>
   </div>
   <div id="menu" class="glass" hidden></div>
@@ -390,6 +427,7 @@ input,textarea,select{font:inherit;font-size:16px;color:var(--ink)}
 
   <div id="tools" class="glass" role="toolbar" aria-label="Tools"></div>
   <div id="drawbar" class="glass" hidden></div>
+  <div id="acts" class="glass" role="toolbar" aria-label="What to do with the selection" hidden></div>
   <div id="zoomBox" class="glass">
     <button id="zOut" title="Zoom out (−)">−</button>
     <button id="zPct" title="Zoom to 100% (Shift+0)">100%</button>

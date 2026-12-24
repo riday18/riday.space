@@ -309,22 +309,23 @@ function refresh(ids) { (ids || [...sel]).forEach(id => { const n = byId(id); if
 const hist = { stack: [], i: -1 };
 const snap = () => JSON.stringify({ nodes: board.nodes.map(clean), edges: board.edges });
 function clean(n) { const o = { ...n }; delete o.local; delete o.thumbLocal; delete o.uploading; return o; }
-function resetHistory() { hist.stack = [snap()]; hist.i = 0; }
+function resetHistory() { hist.stack = [snap()]; hist.i = 0; paintUndo(); }
 function commit() {
   const s = snap();
   if (hist.stack[hist.i] === s) return;
   hist.stack = hist.stack.slice(0, hist.i + 1); hist.stack.push(s);
   if (hist.stack.length > 150) hist.stack.shift();
   hist.i = hist.stack.length - 1;
-  scheduleSave();
+  scheduleSave(); paintUndo();
 }
+function paintUndo() { document.querySelectorAll('.undo').forEach(b => { b.disabled = readOnly || hist.i <= 0; }); document.querySelectorAll('.redo').forEach(b => { b.disabled = readOnly || hist.i >= hist.stack.length - 1; }); }
 function restore() {
   const s = JSON.parse(hist.stack[hist.i]);
   const locals = new Map(board.nodes.map(n => [n.id, n]));
   board.nodes = s.nodes.map(n => { const o = locals.get(n.id); return o && o.local ? { ...n, local: o.local } : n; });
   board.edges = s.edges;
   sel = new Set([...sel].filter(byId)); selEdge = null;
-  renderAll(); scheduleSave();
+  renderAll(); scheduleSave(); paintUndo();
 }
 function undo() { if (readOnly || hist.i <= 0) return; hist.i--; restore(); }
 function redo() { if (readOnly || hist.i >= hist.stack.length - 1) return; hist.i++; restore(); }
@@ -726,6 +727,7 @@ function closePicker() { if (picker.hidden) return; picker.hidden = true; pk = n
 const insp = $('#insp');
 let panelOff = false;
 function renderInspector() {
+  renderActs();
   if (picker && !picker.hidden && pk) return;
   const ns = [...sel].map(byId).filter(Boolean);
   if (!ns.length || panelOff) { insp.hidden = true; return; }
@@ -885,35 +887,44 @@ const ICON = {
   pick: '<path d="m2 22 1-1h3l9-9M3 21v-3l9-9m3-6 4 4-2.5 2.5-4-4L15 3Z"/>',
   draw: '<path d="M4 20c3-1 4-5 7-9s5-6 7-5-1 4-3 7-3 6-1 6 3-2 4-3"/>',
   pen: '<path d="M4 20 15 9l3 3L7 23H4Z" transform="translate(0 -3)"/><path d="m15 6 3-3 3 3-3 3"/>',
+  redo: '<path d="m16 5 4 4-4 4"/><path d="M20 9H10a5.5 5.5 0 0 0 0 11h5"/>',
+  cut: '<circle cx="6" cy="7" r="2.6"/><circle cx="6" cy="17" r="2.6"/><path d="M8.2 8.5 20 17M8.2 15.5 20 7"/>',
+  add: '<path d="M12 5v14M5 12h14"/>',
+  multi: '<path d="M4 8V5a1 1 0 0 1 1-1h3M12 4h2M4 12v2M4 17v2a1 1 0 0 0 1 1h2M18 4h1a1 1 0 0 1 1 1v2"/><path d="m10 15 3 3 7-7"/>',
+  more: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',
   shard: '<path d="M12 2 6 7l1.5 11L11 22h3l3-4 1-10Z"/><path d="m6 7 7 3 5-2M13 10l1 12"/>',
   move: '<path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>',
   undo: '<path d="M8 5 4 9l4 4"/><path d="M4 9h10a5.5 5.5 0 0 1 0 11H9"/>',
   erase: '<path d="M8 20h12M4.5 15.5 14 6l5 5-7.5 7.5a2 2 0 0 1-2.8 0L4.5 18.3a2 2 0 0 1 0-2.8Z"/>'
 };
-const TOOLS = [['select', 'Move', 'V'], ['hand', 'Hand (hold Space)', ''], '|', ['upload', 'Add files', 'U'], ['note', 'Note', ''], ['text', 'Text', 'T'], ['link', 'Link', 'L'], ['palette', 'Palette', 'P'], ['section', 'Section', 'S'], ['draw', 'Draw', 'D'], '|', ['pick', 'Colour picker', 'I']];
+const TOOLS = [['select', 'Move', 'V'], ['hand', 'Hand (hold Space)', ''], '|', ['upload', 'Add files', 'U'], ['note', 'Note', ''], ['text', 'Text', 'T'], ['link', 'Link', 'L'], ['palette', 'Palette', 'P'], ['section', 'Section', 'S'], ['draw', 'Draw', 'D'], '|', ['pick', 'Colour picker', 'I'], ['cut', 'Cut wires (hold K)', ''], '|', ['add', 'Add anything (Shift A)', ''], ['multi', 'Select several', ''], ['more', 'More', '']];
+const TOUCH_ONLY = ['cut', 'add', 'multi', 'more'];
 function renderTools() {
   $('#tools').innerHTML = TOOLS.map(t => t === '|' ? '<span class="tsep"></span>' :
-    `<button class="tb ${tool === t[0] ? 'on' : ''}" data-tool="${t[0]}" title="${t[1]}${t[2] ? ' (' + t[2] + ')' : ''}" aria-label="${t[1]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[t[0]]}</svg><span class="k">${t[2]}</span></button>`).join('');
+    `<button class="tb ${tool === t[0] || (t[0] === 'multi' && multi) ? 'on' : ''}${TOUCH_ONLY.includes(t[0]) ? ' to' : ''}" data-tool="${t[0]}" title="${t[1]}${t[2] ? ' (' + t[2] + ')' : ''}" aria-label="${t[1]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[t[0]]}</svg><span class="k">${t[2]}</span></button>`).join('');
   if (readOnly) $('#tools').innerHTML = ['select', 'hand'].map(k => { const t = TOOLS.find(x => x[0] === k); return `<button class="tb ${tool === k ? 'on' : ''}" data-tool="${k}" title="${t[1]}${t[2] ? ' (' + t[2] + ')' : ''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg><span class="k">${t[2]}</span></button>`; }).join('');
 }
 $('#tools').addEventListener('click', e => { const b = e.target.closest('[data-tool]'); if (b) setTool(b.dataset.tool); });
 function setTool(t) {
   if (t === 'upload') { $('#fileIn').click(); return; }
   if (readOnly && !['select', 'hand'].includes(t)) return;
+  if (t === 'add') { openAdd(-1, -1); overTool('add'); return; }
+  if (t === 'more') { openMore(); return; }
+  if (t === 'multi') { multi = !multi; if (multi) toast('Tap things to select them, or drag a box around them.'); t = 'select'; } else if (t !== 'select') multi = false;
   if (tool === 'draw' && t !== 'draw') { sketchId = null; cancelInk(); }
   tool = t;
   vp.className = 'tool-' + (['note', 'text', 'link', 'palette', 'section'].includes(t) ? 'place' : t) + (t === 'draw' && pen.mode === 'erase' ? ' erasing' : '');
   if (board) applyLook();
   $('#tip').hidden = true;
   if (t === 'draw') { const one = sel.size === 1 ? byId([...sel][0]) : null; if (one && one.type === 'palette' && one.colors && one.colors.length) pen.swatches = one.colors.slice(0, 8); if (one && one.type === 'draw') sketchId = one.id; }
-  renderTools(); renderDrawbar();
+  renderTools(); renderDrawbar(); renderActs();
 }
 const FILE_ACCEPT = $('#fileIn').accept;
 let addAt = null;
 $('#fileIn').addEventListener('change', e => { const fs = [...e.target.files]; e.target.value = ''; e.target.accept = FILE_ACCEPT; addFiles(fs, addAt || undefined); addAt = null; });
 
 /* ============================== pointer interaction ============================== */
-let drag = null, space = false;
+let drag = null, space = false, multi = false;
 const pointers = new Map();
 function nodeAt(e) { const el = e.target.closest && e.target.closest('.node'); return el ? byId(el.dataset.id) : null; }
 
@@ -921,12 +932,14 @@ vp.addEventListener('pointerdown', e => {
   if (!board) return;
   if (grab) { e.preventDefault(); if (e.button === 2) cancelGrab(); else endGrab(); return; }
   if (!$('#addmenu').hidden) closeAdd();
-  if (!readOnly && ((e.button === 2 && e.ctrlKey) || (e.button === 0 && knifeKey))) { try { vp.setPointerCapture(e.pointerId); } catch (er) { } drag = { mode: 'knife', pts: [{ x: e.clientX, y: e.clientY }] }; return; }
+  if (!readOnly && ((e.button === 2 && e.ctrlKey) || (e.button === 0 && (knifeKey || (tool === 'cut' && !pointers.size))))) { try { vp.setPointerCapture(e.pointerId); } catch (er) { } drag = { mode: 'knife', pts: [{ x: e.clientX, y: e.clientY }] }; pointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); return; }
   if (e.pointerType === 'pen') notePen();
   if (tool === 'draw' && !readOnly) { if (!picker.hidden) closePicker(); drawDown(e); return; }
   if (!picker.hidden && !picker.contains(e.target)) closePicker();
   $('#menu').hidden = true;
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  /* a second finger turns whatever the first one began into pan and zoom */
+  if (pointers.size === 2 && drag) { if (drag.mode === 'move') { drag.items.forEach(o => { o.m.x = o.x; o.m.y = o.y; renderNode(o.m); }); renderWires(); } if (drag.mode === 'marquee') { $('#marquee').hidden = true; sel = drag.base; renderAll(); } if (drag.mode === 'knife') inkSvg.innerHTML = ''; if (drag.mode === 'wire') { tempWire = null; vp.classList.remove('wiring'); renderWires(); } if (drag.mode === 'resize') { const { n, w, h } = drag; n.w = w; n.h = h; renderNode(n); renderWires(); } }
   if (pointers.size === 2) { const [a, b] = [...pointers.values()]; drag = { mode: 'pinch', d: Math.hypot(a.x - b.x, a.y - b.y), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, z: view.z, vx: view.x, vy: view.y }; return; }
   const editing = e.target.closest && e.target.closest('[contenteditable=true]');
   if (editing) return;
@@ -946,7 +959,7 @@ vp.addEventListener('pointerdown', e => {
     else toast('Click on an image or video to pick a colour from it.');
     return;
   }
-  if (['note', 'text', 'link', 'palette', 'section'].includes(tool)) { placeNode(tool, toWorld(e.clientX, e.clientY)); return; }
+  if (['note', 'text', 'link', 'palette', 'section'].includes(tool)) { drag = { mode: 'place', type: tool }; return; }   // placed on release, so a tap may open the keyboard
   if (sock && n) {
     const sid = sock.dataset.sid || null;
     if (sock.dataset.s === 'in') {
@@ -961,17 +974,18 @@ vp.addEventListener('pointerdown', e => {
   }
   if (rz && n) { drag = { mode: 'resize', n, sx: e.clientX, sy: e.clientY, w: n.w, h: n.h, ar: n.ar ? n.ar : null }; return; }
   if (n) {
-    if (!sel.has(n.id)) select([n.id], e.shiftKey); else if (e.shiftKey) { sel.delete(n.id); select([...sel]); return; }
+    const had = multi && sel.has(n.id);
+    if (!sel.has(n.id)) select([n.id], e.shiftKey || multi); else if (e.shiftKey) { sel.delete(n.id); select([...sel]); return; }
     const moving = board.nodes.filter(m => sel.has(m.id));
     /* sections carry whatever sits inside them */
     moving.filter(m => m.type === 'section').forEach(s => board.nodes.forEach(m => { if (m !== s && !sel.has(m.id) && m.x >= s.x && m.y >= s.y && m.x + m.w <= s.x + s.w && m.y + m.h <= s.y + s.h && !moving.includes(m)) moving.push(m); }));
     if (e.altKey) { duplicate(moving, 0, 0); }
-    drag = { mode: 'move', sx: e.clientX, sy: e.clientY, items: board.nodes.filter(m => sel.has(m.id) || moving.includes(m)).map(m => ({ m, x: m.x, y: m.y })), moved: false };
+    drag = { mode: 'move', sx: e.clientX, sy: e.clientY, items: board.nodes.filter(m => sel.has(m.id) || moving.includes(m)).map(m => ({ m, x: m.x, y: m.y })), moved: false, drop: had && n.id };
     return;
   }
   if (hit) { selEdge = hit; sel.clear(); board.nodes.forEach(renderNode); renderWires(); renderInspector(); return; }
-  if (!e.shiftKey) { sel.clear(); selEdge = null; board.nodes.forEach(renderNode); renderWires(); renderInspector(); }
-  if (e.pointerType === 'touch') { drag = { mode: 'pan', sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y }; vp.classList.add('panning'); return; }
+  if (!e.shiftKey && !multi) { sel.clear(); selEdge = null; board.nodes.forEach(renderNode); renderWires(); renderInspector(); }
+  if (e.pointerType === 'touch' && !multi) { drag = { mode: 'pan', sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y }; vp.classList.add('panning'); return; }
   const p = toWorld(e.clientX, e.clientY);
   drag = { mode: 'marquee', p, base: new Set(sel) };
 });
@@ -1033,7 +1047,8 @@ function endDrag(e) {
   vp.classList.remove('panning');
   if (d.mode === 'pan' || d.mode === 'pinch') { viewChanged(); return; }
   if (d.mode === 'knife') { inkSvg.innerHTML = ''; cutWires(d.pts.map(p => toWorld(p.x, p.y))); return; }
-  if (d.mode === 'move') { if (d.moved) commit(); return; }
+  if (d.mode === 'place') { if (e.type === 'pointerup') placeNode(d.type, toWorld(e.clientX, e.clientY)); return; }
+  if (d.mode === 'move') { if (d.moved) commit(); else if (d.drop) { sel.delete(d.drop); select([...sel]); } return; }
   if (d.mode === 'resize') { commit(); return; }
   if (d.mode === 'wire') {
     nodesEl.querySelectorAll('.hover-target').forEach(x => x.classList.remove('hover-target'));
@@ -1052,7 +1067,21 @@ vp.addEventListener('pointerup', endDrag);
 vp.addEventListener('contextmenu', e => e.preventDefault());
 vp.addEventListener('pointercancel', endDrag);
 
-vp.addEventListener('dblclick', ev => {
+/* Safari on the iPad doesn't reliably send double-clicks from taps, so two quick taps in one place count as one */
+let tap = null, tapped = 0;
+vp.addEventListener('pointerdown', e => {
+  const a = document.activeElement; if (isTyping(a) && !a.contains(e.target)) a.blur();
+  if (e.pointerType !== 'mouse') tap = { x: e.clientX, y: e.clientY, t: Date.now(), last: tap && tap.end ? tap : null };
+}, true);
+vp.addEventListener('pointerup', e => {
+  if (!tap || tap.end || e.pointerType === 'mouse') return;
+  const near = o => Math.hypot(e.clientX - o.x, e.clientY - o.y) < 24;
+  if (pointers.size || !near(tap) || Date.now() - tap.t > 300) { tap = null; return; }
+  if (tap.last && near(tap.last) && Date.now() - tap.last.end < 350) { tap = null; tapped = Date.now(); if (tool === 'select' && !multi) openAt(e); return; }
+  tap.end = Date.now(); tap.last = null;
+});
+vp.addEventListener('dblclick', e => { if (Date.now() - tapped > 600 && tool === 'select' && !multi) openAt(e); });
+function openAt(ev) {
   /* the canvas captures the pointer while dragging, so find what is really under it */
   const tg = document.elementFromPoint(ev.clientX, ev.clientY) || ev.target;
   const e = { target: tg };
@@ -1063,7 +1092,7 @@ vp.addEventListener('dblclick', ev => {
   if (n.type === 'palette') { const sw = e.target.closest('[data-i]'); if (sw) { select([n.id]); setTimeout(() => { const b = insp.querySelector(`[data-sw="${sw.dataset.i}"]`); if (b) b.click(); }, 20); } }
   if (n.type === 'color') { select([n.id]); setTimeout(() => { const b = $('#iBig'); if (b) b.click(); }, 20); }
   if (n.type === 'image' && !tg.closest('.pick')) startCrop(n);
-});
+}
 
 /* ============================== crop ============================== */
 let crop = null;   // {n, el, full:{x,y,w,h} in world units, r:{x,y,w,h} fractions}
@@ -1076,7 +1105,7 @@ function startCrop(n, whole) {
   const fw = n.w / c.w, fh = n.crop ? bh / c.h : fw * im.naturalHeight / im.naturalWidth;
   const full = { x: n.x - c.x * fw, y: top - c.y * fh, w: fw, h: fh };
   if (whole) { crop = { n, full, r: { x: 0, y: 0, w: 1, h: 1 } }; return endCrop(true); }
-  setTool('select'); select([n.id]);
+  setTool('select'); select([n.id]); actsEl.hidden = true;
   const el = document.createElement('div'); el.id = 'crop';
   el.style.cssText = `left:${full.x}px;top:${full.y}px;width:${fw}px;height:${fh}px`;
   el.innerHTML = `<img alt="" draggable="false" src="${esc(im.currentSrc || im.src)}"><div class="shade"><b></b></div><div class="cbox">${['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map(d => `<i data-d="${d}"></i>`).join('')}</div>`;
@@ -1116,7 +1145,7 @@ function paintCrop() {
 }
 function endCrop(ok) {
   if (!crop) return;
-  const { n: was, el, bar, full, r } = crop; crop = null;
+  const { n: was, el, bar, full, r } = crop; crop = null; renderActs();
   if (el) el.remove(); if (bar) bar.remove();
   const n = byId(was.id); if (!ok || !n) return;
   if (r.w > .999 && r.h > .999) delete n.crop; else n.crop = { x: +r.x.toFixed(4), y: +r.y.toFixed(4), w: +r.w.toFixed(4), h: +r.h.toFixed(4) };
@@ -1398,7 +1427,7 @@ function renderDrawbar() {
   if (tool !== 'draw') { bar.hidden = true; return; }
   bar.hidden = false;
   const ic = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
-  bar.innerHTML = `${[['pen', 'Pen (D)'], ['shard', 'Shard brush (B)'], ['move', 'Move a shard: drag it, or drag its tip to turn and stretch it'], ['erase', 'Eraser (E)']].map(([k, t]) => `<button class="tb ${pen.mode === k ? 'on' : ''}" data-m="${k}" title="${t}" aria-label="${t}">${ic(k)}</button>`).join('')}<button class="tb" id="dUndo" title="Undo" aria-label="Undo">${ic('undo')}</button><span class="tsep"></span>
+  bar.innerHTML = `${[['pen', 'Pen (D)'], ['shard', 'Shard brush (B)'], ['move', 'Move a shard: drag it, or drag its tip to turn and stretch it'], ['erase', 'Eraser (E)']].map(([k, t]) => `<button class="tb ${pen.mode === k ? 'on' : ''}" data-m="${k}" title="${t}" aria-label="${t}">${ic(k)}</button>`).join('')}<button class="tb undo" id="dUndo" title="Undo" aria-label="Undo">${ic('undo')}</button><button class="tb redo" id="dRedo" title="Redo" aria-label="Redo">${ic('redo')}</button><span class="tsep"></span>
     ${pen.mode === 'shard' ? shardBar() : `${pen.swatches.map(c => `<button class="dot ${c === pen.color && pen.mode === 'pen' ? 'on' : ''}" data-c="${esc(c)}" style="background:${esc(c)}" aria-label="${esc(c)}"></button>`).join('')}<button class="dot" id="dMore" title="Pick any colour" style="background:conic-gradient(red,#ff0,lime,cyan,blue,#f0f,red)"></button><span class="tsep"></span>
     ${[2, 4, 9].map(z => `<button class="sz ${pen.size === z ? 'on' : ''}" data-z="${z}" aria-label="Size ${z}"><i style="width:${z + 3}px;height:${z + 3}px"></i></button>`).join('')}`}<span class="tsep"></span>
     <button class="chip ${pen.stylusOnly ? 'on' : ''}" id="dStylus" title="When on, fingers and palms never draw">Stylus only</button>
@@ -1406,7 +1435,7 @@ function renderDrawbar() {
   bar.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { pen.color = b.dataset.c; pen.mode = 'pen'; setTool('draw'); });
   bar.querySelectorAll('[data-z]').forEach(b => b.onclick = () => { pen.size = +b.dataset.z; renderDrawbar(); });
   bar.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { pen.mode = b.dataset.m; setTool('draw'); if (pen.mode === 'move') toast('Drag a shard to move it. Drag its tip to turn and stretch it.'); });
-  $('#dUndo').onclick = undo;
+  $('#dUndo').onclick = undo; $('#dRedo').onclick = redo; paintUndo();
   if (pen.mode === 'shard') wireShardBar(bar); else $('#dMore').onclick = e => openPicker(pen.color, e.target, hex => { pen.color = hex; pen.mode = 'pen'; if (!pen.swatches.includes(hex)) pen.swatches = [hex, ...pen.swatches].slice(0, 8); });
   $('#dStylus').onclick = () => { pen.stylusOnly = !pen.stylusOnly; lsSet('moodboard-pen', pen.stylusOnly ? 1 : 0); renderDrawbar(); toast(pen.stylusOnly ? 'Only a stylus draws. Two fingers pan and zoom.' : 'Touch draws too. Two fingers pan and zoom; palms are ignored.'); };
   $('#dDone').onclick = () => setTool('select');
@@ -1430,6 +1459,21 @@ window.addEventListener('drop', e => {
   if (txt) pasteText(txt, p);
 });
 let clip = null, pasteHandled = false;
+function copySel() { if (!sel.size) return; const ns = board.nodes.filter(n => sel.has(n.id)).map(clean); clip = { nodes: ns, edges: board.edges.filter(ed => sel.has(ed.from) && sel.has(ed.to)), marker: '[moodboard-nodes]' }; try { navigator.clipboard.writeText(clip.marker).catch(() => { }); } catch (er) { } toast(`Copied ${ns.length} node${ns.length > 1 ? 's' : ''}`); }
+/* a tapped Paste sends no paste event, so read the clipboard; the marker means nodes were copied last */
+async function pasteTap() {
+  const ours = () => { mouse = { x: -1, y: -1 }; pasteClip(); };
+  try {
+    for (const it of await navigator.clipboard.read()) {
+      const im = it.types.find(t => t.startsWith('image/'));
+      if (im) return addFiles([new File([await it.getType(im)], 'pasted.' + im.split('/')[1], { type: im })], centre());
+      const t = it.types.includes('text/plain') ? await (await it.getType('text/plain')).text() : '';
+      if (clip && t === clip.marker) return ours();
+      if (t.trim()) return pasteText(t, centre());
+    }
+  } catch (e) { if (clip) return ours(); return toast('The browser didn’t allow pasting. Tap Paste again and allow it.'); }
+  toast('There’s nothing to paste yet.');
+}
 document.addEventListener('paste', e => {
   if (!board || readOnly || isTyping(e.target)) return;
   const items = [...(e.clipboardData ? e.clipboardData.files : [])];
@@ -1472,7 +1516,7 @@ window.addEventListener('keydown', e => {
   if (mod && k === 'y') { e.preventDefault(); redo(); return; }
   if (mod && k === 'a') { e.preventDefault(); select(board.nodes.map(n => n.id)); return; }
   if (mod && k === 'd') { e.preventDefault(); if (!readOnly && sel.size) duplicate(board.nodes.filter(n => sel.has(n.id))); return; }
-  if (mod && k === 'c') { if (sel.size) { const ns = board.nodes.filter(n => sel.has(n.id)).map(clean); clip = { nodes: ns, edges: board.edges.filter(ed => sel.has(ed.from) && sel.has(ed.to)), marker: '[moodboard-nodes]' }; try { navigator.clipboard.writeText(clip.marker).catch(() => { }); } catch (er) { } toast(`Copied ${ns.length} node${ns.length > 1 ? 's' : ''}`); } return; }
+  if (mod && k === 'c') { copySel(); return; }
   if (mod && k === 'v') { pasteHandled = false; setTimeout(() => { if (!pasteHandled && clip && !readOnly) pasteClip(); }, 60); return; }
   if (grab) { if (k === 'enter') endGrab(); if (k === 'escape') cancelGrab(); e.preventDefault(); return; }
   /* Blender node-editor keys */
@@ -1585,7 +1629,7 @@ function openAdd(cx, cy) {
   renderAddList('');
   addEl.style.left = clamp(cx, 8, innerWidth - addEl.offsetWidth - 8) + 'px';
   addEl.style.top = clamp(cy, 8, innerHeight - addEl.offsetHeight - 8) + 'px';
-  const q = $('#addQ'); q.focus();
+  const q = $('#addQ'); if (!isTouch()) q.focus();   // on a tablet the keyboard would cover the list
   q.addEventListener('input', () => { addSel = 0; renderAddList(q.value); });
   q.addEventListener('keydown', e => {
     e.stopPropagation();
@@ -1612,6 +1656,52 @@ function renderAddList(q) {
   $('#addList').querySelectorAll('.am').forEach(b => b.onclick = () => runAdd(b.dataset.act));
 }
 function closeAdd() { addEl.hidden = true; }
+
+/* ---------- touch: a button for everything that is otherwise a shortcut ---------- */
+const isTouch = () => $('#app').classList.contains('touch');
+if (matchMedia('(any-pointer:coarse)').matches) $('#app').classList.add('touch');
+window.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') $('#app').classList.add('touch'); }, true);
+const actsEl = $('#acts');
+/* what you can do with the selection, above the toolbar */
+function renderActs() {
+  const ns = board ? board.nodes.filter(n => sel.has(n.id)) : [], n = ns.length === 1 ? ns[0] : null, wired = ns.filter(o => o.type !== 'section');
+  const A = readOnly || crop || tool === 'draw' || !isTouch() ? [] : selEdge ? [['Delete wire', deleteSelection, 1]] : !ns.length ? [] : [
+    n && (n.type === 'note' || n.type === 'text') && ['Edit text', () => editText(n)],
+    n && n.type === 'image' && ['Crop', () => startCrop(n)],
+    n && n.type === 'draw' && ['Keep drawing', () => { pen.mode = 'pen'; setTool('draw'); sketchId = n.id; }],
+    ['Duplicate', () => duplicate(ns)],
+    ['Copy', () => { copySel(); toast('Copied. Paste is under the three dots.'); }],
+    wired.length > 1 && ['Link', linkSelected],
+    ['Frame', frameSelected],
+    wired.length && [wired.every(o => o.collapsed) ? 'Expand' : 'Collapse', () => { collapseSelected(); renderActs(); }],
+    ['Delete', deleteSelection, 1]
+  ].filter(Boolean);
+  actsEl.hidden = !A.length;
+  actsEl.innerHTML = A.map(a => `<button class="${a[2] ? 'dan' : ''}">${a[0]}</button>`).join('');
+  actsEl.querySelectorAll('button').forEach((b, i) => { b.onclick = A[i][1]; });
+}
+function nudge(dx, dy) {
+  if (readOnly || !sel.size) return toast('Select something to nudge first.');
+  board.nodes.filter(n => sel.has(n.id)).forEach(n => { n.x += dx; n.y += dy; });
+  refresh(); clearTimeout(nudgeT); nudgeT = setTimeout(commit, 400);
+}
+/* put the open menu just above the button that opened it */
+function overTool(t) {
+  const b = $(`[data-tool=${t}]`).getBoundingClientRect(); $('#toast').hidden = true;
+  addEl.style.left = clamp(b.right - addEl.offsetWidth, 8, innerWidth - addEl.offsetWidth - 8) + 'px';
+  addEl.style.top = Math.max(8, b.top - addEl.offsetHeight - 12) + 'px';
+}
+function openMore() {
+  const M = [['Paste', pasteTap], ['Select everything', () => { setTool('select'); select(board.nodes.map(n => n.id)); }], ['Select nothing', () => { selEdge = null; select([]); }],
+    ['Fit everything on screen', () => fitView()], ['Zoom to the selection', () => { const ns = board.nodes.filter(n => sel.has(n.id)); if (ns.length) fitView(ns); else toast('Select something first.'); }], ['Zoom to 100%', () => $('#zPct').click()],
+    [panelOff ? 'Show the side panel' : 'Hide the side panel', () => { panelOff = !panelOff; renderInspector(); }]];
+  addEl.innerHTML = M.map(m => `<button class="am"><span>${m[0]}</span></button>`).join('') + `<h5>Nudge the selection</h5><div class="nudge">${[['←', 'left'], ['↑', 'up'], ['↓', 'down'], ['→', 'right']].map(([a, l]) => `<button class="btn" aria-label="Nudge ${l}">${a}</button>`).join('')}</div>`;
+  addEl.hidden = false;
+  overTool('more');
+  addEl.querySelectorAll('.am').forEach((x, i) => { x.onclick = () => { closeAdd(); M[i][1](); }; });
+  addEl.querySelectorAll('.nudge button').forEach((x, i) => { x.onclick = () => nudge([-1, 0, 0, 1][i], [0, -1, 1, 0][i]); });
+}
+
 function runAdd(act) {
   closeAdd();
   if (act.startsWith('f:')) { const fi = $('#fileIn'); fi.accept = act.slice(2); addAt = addPt; fi.click(); return; }
@@ -1624,6 +1714,7 @@ document.addEventListener('pointerdown', e => { if (!addEl.hidden && !addEl.cont
 window.addEventListener('keyup', e => { if (e.key === ' ') { space = false; vp.classList.remove('pan'); } if (e.key.toLowerCase() === 'k') knifeKey = false; });
 window.addEventListener('blur', () => { space = false; vp.classList.remove('pan'); });
 
+$('#undoBtn').onclick = undo; $('#redoBtn').onclick = redo;
 $('#zIn').onclick = () => zoomBy(1.25);
 $('#zOut').onclick = () => zoomBy(0.8);
 $('#zPct').onclick = () => { const r = vp.getBoundingClientRect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, 1); };
@@ -1732,7 +1823,7 @@ function takeRemote(remote) {
   topZ = Math.max(topZ, ...board.nodes.map(n => n.z || 0));
   sel = new Set([...sel].filter(byId)); if (selEdge && !edges.some(e => e.id === selEdge)) selEdge = null;
   renderAll();
-  hist.stack = hist.stack.slice(0, hist.i + 1); hist.stack.push(snap()); hist.i = hist.stack.length - 1;
+  hist.stack = hist.stack.slice(0, hist.i + 1); hist.stack.push(snap()); hist.i = hist.stack.length - 1; paintUndo();
   return true;
 }
 const busyNow = () => crop || dirty || saving || drag || ink || grab || pointers.size || isTyping(document.activeElement);
