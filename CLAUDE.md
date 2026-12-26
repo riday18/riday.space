@@ -71,6 +71,6 @@ Personal portfolio for Riday Raheja, a 3D artist (product visualization, motion 
 
 ## Campaign showcase pages (/visuals/<name>)
 
-- `visuals/deez/index.html` plus the shared `visuals/work.css`. Copy the folder for the next campaign (Zero, Blink, Jury).
+- `visuals/deez/index.html` and `visuals/zero/index.html`, plus the shared `visuals/work.css`. Copy a folder for the next campaign (Blink, Jury).
 - The brands are invented; the pages show the visual fidelity of Riday's work and must not look like brand pages. Pictures lead, words stay at a line or two, and there are no empty slots.
-- Close-ups are cropped from the full-size photo, and each `.spot` box holds the crop's centre and width in %, so change both together. The model and final pictures must share one camera.
+- Close-ups are cropped from the full-size photo, and each `.spot` box holds the crop's centre and width in %, so change both together. Only add the model-to-final slider when both pictures share one camera (Zero has no such pair).
