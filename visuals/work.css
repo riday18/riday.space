@@ -39,6 +39,12 @@ figure img { width: 100%; height: auto; }
   .four { grid-template-columns: 1fr 1fr; }
 }
 
+/* Two close-ups instead of four: stacked beside the photo, side by side on phones (Zero). */
+@media (min-width: 701px) {
+  .duo { grid-template-columns: 56.4fr 43.6fr; }
+  .duo .close { grid-template-columns: 1fr; }
+}
+
 /* Black markers for a photo with a white background */
 .on-white .spot { border-color: #000; box-shadow: none; }
 .on-white .num { background: #000; color: #fff; }
