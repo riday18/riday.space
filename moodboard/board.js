@@ -222,7 +222,7 @@ function renderBody(n, rec) {
       body.innerHTML = '';
       break;
     case 'draw':
-      body.innerHTML = `<svg viewBox="0 0 ${n.vw || 1} ${n.vh || 1}" preserveAspectRatio="xMidYMid meet">${(n.strokes || []).map(st => `<path d="${smoothPath(st.p)}" stroke="${esc(st.c)}" stroke-width="${st.w}"/>`).join('')}</svg>`;
+      body.innerHTML = `<svg viewBox="0 0 ${n.vw || 1} ${n.vh || 1}" preserveAspectRatio="xMidYMid meet">${(n.strokes || []).map(st => st.g ? shardUse(st) : `<path d="${smoothPath(st.p)}" stroke="${esc(st.c)}" stroke-width="${st.w}"/>`).join('')}</svg>`;
       break;
   }
 }
@@ -309,22 +309,23 @@ function refresh(ids) { (ids || [...sel]).forEach(id => { const n = byId(id); if
 const hist = { stack: [], i: -1 };
 const snap = () => JSON.stringify({ nodes: board.nodes.map(clean), edges: board.edges });
 function clean(n) { const o = { ...n }; delete o.local; delete o.thumbLocal; delete o.uploading; return o; }
-function resetHistory() { hist.stack = [snap()]; hist.i = 0; }
+function resetHistory() { hist.stack = [snap()]; hist.i = 0; paintUndo(); }
 function commit() {
   const s = snap();
   if (hist.stack[hist.i] === s) return;
   hist.stack = hist.stack.slice(0, hist.i + 1); hist.stack.push(s);
   if (hist.stack.length > 150) hist.stack.shift();
   hist.i = hist.stack.length - 1;
-  scheduleSave();
+  scheduleSave(); paintUndo();
 }
+function paintUndo() { document.querySelectorAll('.undo').forEach(b => { b.disabled = readOnly || hist.i <= 0; }); document.querySelectorAll('.redo').forEach(b => { b.disabled = readOnly || hist.i >= hist.stack.length - 1; }); }
 function restore() {
   const s = JSON.parse(hist.stack[hist.i]);
   const locals = new Map(board.nodes.map(n => [n.id, n]));
   board.nodes = s.nodes.map(n => { const o = locals.get(n.id); return o && o.local ? { ...n, local: o.local } : n; });
   board.edges = s.edges;
   sel = new Set([...sel].filter(byId)); selEdge = null;
-  renderAll(); scheduleSave();
+  renderAll(); scheduleSave(); paintUndo();
 }
 function undo() { if (readOnly || hist.i <= 0) return; hist.i--; restore(); }
 function redo() { if (readOnly || hist.i >= hist.stack.length - 1) return; hist.i++; restore(); }
@@ -726,6 +727,7 @@ function closePicker() { if (picker.hidden) return; picker.hidden = true; pk = n
 const insp = $('#insp');
 let panelOff = false;
 function renderInspector() {
+  renderActs();
   if (picker && !picker.hidden && pk) return;
   const ns = [...sel].map(byId).filter(Boolean);
   if (!ns.length || panelOff) { insp.hidden = true; return; }
@@ -775,7 +777,7 @@ function renderInspector() {
       <div class="row"><button class="btn" id="iCopy">Copy hex codes</button>${ro ? '' : '<button class="btn" id="iAse">Import .ase</button>'}<button class="btn" id="iAseOut">Export .ase</button><button class="btn" id="iSort">Sort by lightness</button></div>
       <p class="hint">.ase is Adobe’s swatch format: it works with Adobe Color libraries, Illustrator and Photoshop.</p>`;
   }
-  if (n.type === 'draw') h += `<p class="hint">${(n.strokes || []).length} stroke${(n.strokes || []).length === 1 ? '' : 's'}. Drag the corner to scale it.</p>${ro ? '' : '<div class="row"><button class="btn pri" id="iDraw">Keep drawing</button></div>'}`;
+  if (n.type === 'draw') h += `<p class="hint">${(n.strokes || []).length} mark${(n.strokes || []).length === 1 ? '' : 's'}. Drag the corner to scale it.</p>${ro ? '' : '<div class="row"><button class="btn pri" id="iDraw">Keep drawing</button></div>'}`;
   if (n.type === 'color') {
     const [r, g, b] = hexToRgb(n.hex), [hh, ss, ll] = rgbToHsl(r, g, b);
     h += `<div class="big-sw" id="iBig" style="background:${esc(n.hex)};cursor:${ro ? 'default' : 'pointer'}"></div>
@@ -826,7 +828,7 @@ function renderInspector() {
   on('iSort', 'click', () => { n.colors = [...(n.colors || [])].sort((a, b) => lum(a) - lum(b)); renderNode(n); renderInspector(); commit(); });
   on('iBig', 'click', e => { if (readOnly) return; openPicker(n.hex, e.target, hex => { n.hex = hex; n.title = hex.toUpperCase(); renderNode(n); e.target.style.background = hex; }); });
   on('iCopy1', 'click', () => copyText(n.hex.toUpperCase()));
-  on('iDraw', 'click', () => { pen.erase = false; setTool('draw'); sketchId = n.id; });
+  on('iDraw', 'click', () => { pen.mode = 'pen'; setTool('draw'); sketchId = n.id; });
   on('iDup', 'click', () => duplicate(ns));
   on('iDel', 'click', deleteSelection);
   insp.querySelectorAll('[data-ren]').forEach(inp => {
@@ -885,32 +887,44 @@ const ICON = {
   pick: '<path d="m2 22 1-1h3l9-9M3 21v-3l9-9m3-6 4 4-2.5 2.5-4-4L15 3Z"/>',
   draw: '<path d="M4 20c3-1 4-5 7-9s5-6 7-5-1 4-3 7-3 6-1 6 3-2 4-3"/>',
   pen: '<path d="M4 20 15 9l3 3L7 23H4Z" transform="translate(0 -3)"/><path d="m15 6 3-3 3 3-3 3"/>',
+  redo: '<path d="m16 5 4 4-4 4"/><path d="M20 9H10a5.5 5.5 0 0 0 0 11h5"/>',
+  cut: '<circle cx="6" cy="7" r="2.6"/><circle cx="6" cy="17" r="2.6"/><path d="M8.2 8.5 20 17M8.2 15.5 20 7"/>',
+  add: '<path d="M12 5v14M5 12h14"/>',
+  multi: '<path d="M4 8V5a1 1 0 0 1 1-1h3M12 4h2M4 12v2M4 17v2a1 1 0 0 0 1 1h2M18 4h1a1 1 0 0 1 1 1v2"/><path d="m10 15 3 3 7-7"/>',
+  more: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',
+  shard: '<path d="M12 2 6 7l1.5 11L11 22h3l3-4 1-10Z"/><path d="m6 7 7 3 5-2M13 10l1 12"/>',
+  move: '<path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>',
+  undo: '<path d="M8 5 4 9l4 4"/><path d="M4 9h10a5.5 5.5 0 0 1 0 11H9"/>',
   erase: '<path d="M8 20h12M4.5 15.5 14 6l5 5-7.5 7.5a2 2 0 0 1-2.8 0L4.5 18.3a2 2 0 0 1 0-2.8Z"/>'
 };
-const TOOLS = [['select', 'Move', 'V'], ['hand', 'Hand (hold Space)', ''], '|', ['upload', 'Add files', 'U'], ['note', 'Note', ''], ['text', 'Text', 'T'], ['link', 'Link', 'L'], ['palette', 'Palette', 'P'], ['section', 'Section', 'S'], ['draw', 'Draw', 'D'], '|', ['pick', 'Colour picker', 'I']];
+const TOOLS = [['select', 'Move', 'V'], ['hand', 'Hand (hold Space)', ''], '|', ['upload', 'Add files', 'U'], ['note', 'Note', ''], ['text', 'Text', 'T'], ['link', 'Link', 'L'], ['palette', 'Palette', 'P'], ['section', 'Section', 'S'], ['draw', 'Draw', 'D'], '|', ['pick', 'Colour picker', 'I'], ['cut', 'Cut wires (hold K)', ''], '|', ['add', 'Add anything (Shift A)', ''], ['multi', 'Select several', ''], ['more', 'More', '']];
+const TOUCH_ONLY = ['cut', 'add', 'multi', 'more'];
 function renderTools() {
   $('#tools').innerHTML = TOOLS.map(t => t === '|' ? '<span class="tsep"></span>' :
-    `<button class="tb ${tool === t[0] ? 'on' : ''}" data-tool="${t[0]}" title="${t[1]}${t[2] ? ' (' + t[2] + ')' : ''}" aria-label="${t[1]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[t[0]]}</svg><span class="k">${t[2]}</span></button>`).join('');
+    `<button class="tb ${tool === t[0] || (t[0] === 'multi' && multi) ? 'on' : ''}${TOUCH_ONLY.includes(t[0]) ? ' to' : ''}" data-tool="${t[0]}" title="${t[1]}${t[2] ? ' (' + t[2] + ')' : ''}" aria-label="${t[1]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[t[0]]}</svg><span class="k">${t[2]}</span></button>`).join('');
   if (readOnly) $('#tools').innerHTML = ['select', 'hand'].map(k => { const t = TOOLS.find(x => x[0] === k); return `<button class="tb ${tool === k ? 'on' : ''}" data-tool="${k}" title="${t[1]}${t[2] ? ' (' + t[2] + ')' : ''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg><span class="k">${t[2]}</span></button>`; }).join('');
 }
 $('#tools').addEventListener('click', e => { const b = e.target.closest('[data-tool]'); if (b) setTool(b.dataset.tool); });
 function setTool(t) {
   if (t === 'upload') { $('#fileIn').click(); return; }
   if (readOnly && !['select', 'hand'].includes(t)) return;
+  if (t === 'add') { openAdd(-1, -1); overTool('add'); return; }
+  if (t === 'more') { openMore(); return; }
+  if (t === 'multi') { multi = !multi; if (multi) toast('Tap things to select them, or drag a box around them.'); t = 'select'; } else if (t !== 'select') multi = false;
   if (tool === 'draw' && t !== 'draw') { sketchId = null; cancelInk(); }
   tool = t;
-  vp.className = 'tool-' + (['note', 'text', 'link', 'palette', 'section'].includes(t) ? 'place' : t) + (t === 'draw' && pen.erase ? ' erasing' : '');
+  vp.className = 'tool-' + (['note', 'text', 'link', 'palette', 'section'].includes(t) ? 'place' : t) + (t === 'draw' && pen.mode === 'erase' ? ' erasing' : '');
   if (board) applyLook();
   $('#tip').hidden = true;
   if (t === 'draw') { const one = sel.size === 1 ? byId([...sel][0]) : null; if (one && one.type === 'palette' && one.colors && one.colors.length) pen.swatches = one.colors.slice(0, 8); if (one && one.type === 'draw') sketchId = one.id; }
-  renderTools(); renderDrawbar();
+  renderTools(); renderDrawbar(); renderActs();
 }
 const FILE_ACCEPT = $('#fileIn').accept;
 let addAt = null;
 $('#fileIn').addEventListener('change', e => { const fs = [...e.target.files]; e.target.value = ''; e.target.accept = FILE_ACCEPT; addFiles(fs, addAt || undefined); addAt = null; });
 
 /* ============================== pointer interaction ============================== */
-let drag = null, space = false;
+let drag = null, space = false, multi = false;
 const pointers = new Map();
 function nodeAt(e) { const el = e.target.closest && e.target.closest('.node'); return el ? byId(el.dataset.id) : null; }
 
@@ -918,12 +932,14 @@ vp.addEventListener('pointerdown', e => {
   if (!board) return;
   if (grab) { e.preventDefault(); if (e.button === 2) cancelGrab(); else endGrab(); return; }
   if (!$('#addmenu').hidden) closeAdd();
-  if (!readOnly && ((e.button === 2 && e.ctrlKey) || (e.button === 0 && knifeKey))) { try { vp.setPointerCapture(e.pointerId); } catch (er) { } drag = { mode: 'knife', pts: [{ x: e.clientX, y: e.clientY }] }; return; }
+  if (!readOnly && ((e.button === 2 && e.ctrlKey) || (e.button === 0 && (knifeKey || (tool === 'cut' && !pointers.size))))) { try { vp.setPointerCapture(e.pointerId); } catch (er) { } drag = { mode: 'knife', pts: [{ x: e.clientX, y: e.clientY }] }; pointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); return; }
   if (e.pointerType === 'pen') notePen();
   if (tool === 'draw' && !readOnly) { if (!picker.hidden) closePicker(); drawDown(e); return; }
   if (!picker.hidden && !picker.contains(e.target)) closePicker();
   $('#menu').hidden = true;
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  /* a second finger turns whatever the first one began into pan and zoom */
+  if (pointers.size === 2 && drag) { if (drag.mode === 'move') { drag.items.forEach(o => { o.m.x = o.x; o.m.y = o.y; renderNode(o.m); }); renderWires(); } if (drag.mode === 'marquee') { $('#marquee').hidden = true; sel = drag.base; renderAll(); } if (drag.mode === 'knife') inkSvg.innerHTML = ''; if (drag.mode === 'wire') { tempWire = null; vp.classList.remove('wiring'); renderWires(); } if (drag.mode === 'resize') { const { n, w, h } = drag; n.w = w; n.h = h; renderNode(n); renderWires(); } }
   if (pointers.size === 2) { const [a, b] = [...pointers.values()]; drag = { mode: 'pinch', d: Math.hypot(a.x - b.x, a.y - b.y), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, z: view.z, vx: view.x, vy: view.y }; return; }
   const editing = e.target.closest && e.target.closest('[contenteditable=true]');
   if (editing) return;
@@ -943,7 +959,7 @@ vp.addEventListener('pointerdown', e => {
     else toast('Click on an image or video to pick a colour from it.');
     return;
   }
-  if (['note', 'text', 'link', 'palette', 'section'].includes(tool)) { placeNode(tool, toWorld(e.clientX, e.clientY)); return; }
+  if (['note', 'text', 'link', 'palette', 'section'].includes(tool)) { drag = { mode: 'place', type: tool }; return; }   // placed on release, so a tap may open the keyboard
   if (sock && n) {
     const sid = sock.dataset.sid || null;
     if (sock.dataset.s === 'in') {
@@ -958,17 +974,18 @@ vp.addEventListener('pointerdown', e => {
   }
   if (rz && n) { drag = { mode: 'resize', n, sx: e.clientX, sy: e.clientY, w: n.w, h: n.h, ar: n.ar ? n.ar : null }; return; }
   if (n) {
-    if (!sel.has(n.id)) select([n.id], e.shiftKey); else if (e.shiftKey) { sel.delete(n.id); select([...sel]); return; }
+    const had = multi && sel.has(n.id);
+    if (!sel.has(n.id)) select([n.id], e.shiftKey || multi); else if (e.shiftKey) { sel.delete(n.id); select([...sel]); return; }
     const moving = board.nodes.filter(m => sel.has(m.id));
     /* sections carry whatever sits inside them */
     moving.filter(m => m.type === 'section').forEach(s => board.nodes.forEach(m => { if (m !== s && !sel.has(m.id) && m.x >= s.x && m.y >= s.y && m.x + m.w <= s.x + s.w && m.y + m.h <= s.y + s.h && !moving.includes(m)) moving.push(m); }));
     if (e.altKey) { duplicate(moving, 0, 0); }
-    drag = { mode: 'move', sx: e.clientX, sy: e.clientY, items: board.nodes.filter(m => sel.has(m.id) || moving.includes(m)).map(m => ({ m, x: m.x, y: m.y })), moved: false };
+    drag = { mode: 'move', sx: e.clientX, sy: e.clientY, items: board.nodes.filter(m => sel.has(m.id) || moving.includes(m)).map(m => ({ m, x: m.x, y: m.y })), moved: false, drop: had && n.id };
     return;
   }
   if (hit) { selEdge = hit; sel.clear(); board.nodes.forEach(renderNode); renderWires(); renderInspector(); return; }
-  if (!e.shiftKey) { sel.clear(); selEdge = null; board.nodes.forEach(renderNode); renderWires(); renderInspector(); }
-  if (e.pointerType === 'touch') { drag = { mode: 'pan', sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y }; vp.classList.add('panning'); return; }
+  if (!e.shiftKey && !multi) { sel.clear(); selEdge = null; board.nodes.forEach(renderNode); renderWires(); renderInspector(); }
+  if (e.pointerType === 'touch' && !multi) { drag = { mode: 'pan', sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y }; vp.classList.add('panning'); return; }
   const p = toWorld(e.clientX, e.clientY);
   drag = { mode: 'marquee', p, base: new Set(sel) };
 });
@@ -1030,7 +1047,8 @@ function endDrag(e) {
   vp.classList.remove('panning');
   if (d.mode === 'pan' || d.mode === 'pinch') { viewChanged(); return; }
   if (d.mode === 'knife') { inkSvg.innerHTML = ''; cutWires(d.pts.map(p => toWorld(p.x, p.y))); return; }
-  if (d.mode === 'move') { if (d.moved) commit(); return; }
+  if (d.mode === 'place') { if (e.type === 'pointerup') placeNode(d.type, toWorld(e.clientX, e.clientY)); return; }
+  if (d.mode === 'move') { if (d.moved) commit(); else if (d.drop) { sel.delete(d.drop); select([...sel]); } return; }
   if (d.mode === 'resize') { commit(); return; }
   if (d.mode === 'wire') {
     nodesEl.querySelectorAll('.hover-target').forEach(x => x.classList.remove('hover-target'));
@@ -1049,7 +1067,21 @@ vp.addEventListener('pointerup', endDrag);
 vp.addEventListener('contextmenu', e => e.preventDefault());
 vp.addEventListener('pointercancel', endDrag);
 
-vp.addEventListener('dblclick', ev => {
+/* Safari on the iPad doesn't reliably send double-clicks from taps, so two quick taps in one place count as one */
+let tap = null, tapped = 0;
+vp.addEventListener('pointerdown', e => {
+  const a = document.activeElement; if (isTyping(a) && !a.contains(e.target)) a.blur();
+  if (e.pointerType !== 'mouse') tap = { x: e.clientX, y: e.clientY, t: Date.now(), last: tap && tap.end ? tap : null };
+}, true);
+vp.addEventListener('pointerup', e => {
+  if (!tap || tap.end || e.pointerType === 'mouse') return;
+  const near = o => Math.hypot(e.clientX - o.x, e.clientY - o.y) < 24;
+  if (pointers.size || !near(tap) || Date.now() - tap.t > 300) { tap = null; return; }
+  if (tap.last && near(tap.last) && Date.now() - tap.last.end < 350) { tap = null; tapped = Date.now(); if (tool === 'select' && !multi) openAt(e); return; }
+  tap.end = Date.now(); tap.last = null;
+});
+vp.addEventListener('dblclick', e => { if (Date.now() - tapped > 600 && tool === 'select' && !multi) openAt(e); });
+function openAt(ev) {
   /* the canvas captures the pointer while dragging, so find what is really under it */
   const tg = document.elementFromPoint(ev.clientX, ev.clientY) || ev.target;
   const e = { target: tg };
@@ -1060,7 +1092,7 @@ vp.addEventListener('dblclick', ev => {
   if (n.type === 'palette') { const sw = e.target.closest('[data-i]'); if (sw) { select([n.id]); setTimeout(() => { const b = insp.querySelector(`[data-sw="${sw.dataset.i}"]`); if (b) b.click(); }, 20); } }
   if (n.type === 'color') { select([n.id]); setTimeout(() => { const b = $('#iBig'); if (b) b.click(); }, 20); }
   if (n.type === 'image' && !tg.closest('.pick')) startCrop(n);
-});
+}
 
 /* ============================== crop ============================== */
 let crop = null;   // {n, el, full:{x,y,w,h} in world units, r:{x,y,w,h} fractions}
@@ -1073,7 +1105,7 @@ function startCrop(n, whole) {
   const fw = n.w / c.w, fh = n.crop ? bh / c.h : fw * im.naturalHeight / im.naturalWidth;
   const full = { x: n.x - c.x * fw, y: top - c.y * fh, w: fw, h: fh };
   if (whole) { crop = { n, full, r: { x: 0, y: 0, w: 1, h: 1 } }; return endCrop(true); }
-  setTool('select'); select([n.id]);
+  setTool('select'); select([n.id]); actsEl.hidden = true;
   const el = document.createElement('div'); el.id = 'crop';
   el.style.cssText = `left:${full.x}px;top:${full.y}px;width:${fw}px;height:${fh}px`;
   el.innerHTML = `<img alt="" draggable="false" src="${esc(im.currentSrc || im.src)}"><div class="shade"><b></b></div><div class="cbox">${['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map(d => `<i data-d="${d}"></i>`).join('')}</div>`;
@@ -1113,7 +1145,7 @@ function paintCrop() {
 }
 function endCrop(ok) {
   if (!crop) return;
-  const { n: was, el, bar, full, r } = crop; crop = null;
+  const { n: was, el, bar, full, r } = crop; crop = null; renderActs();
   if (el) el.remove(); if (bar) bar.remove();
   const n = byId(was.id); if (!ok || !n) return;
   if (r.w > .999 && r.h > .999) delete n.crop; else n.crop = { x: +r.x.toFixed(4), y: +r.y.toFixed(4), w: +r.w.toFixed(4), h: +r.h.toFixed(4) };
@@ -1152,7 +1184,7 @@ function pickHover(e) {
    cheaper styluses that work like one), only the stylus draws: fingers and palms never leave
    marks, two fingers pan and pinch. With a plain rubber-tip stylus or a finger, touch draws, but a
    large contact (a palm), or any extra touch once a stroke is under way, is ignored. */
-const pen = { color: '#ecebe8', size: 4, erase: false, swatches: ['#ecebe8', '#1f1f1d', '#d97757', '#6c9cff', '#63c763', '#c7c729'], stylusOnly: !!lsGet('moodboard-pen') };
+const pen = { color: '#ecebe8', size: 4, mode: 'pen', gem: 'emerald', lay: 'out', big: 60, swatches: ['#ecebe8', '#1f1f1d', '#d97757', '#6c9cff', '#63c763', '#c7c729'], stylusOnly: !!lsGet('moodboard-pen') };
 let ink = null, sketchId = null, lastPen = 0;
 const gest = new Map();
 let gestStart = null;
@@ -1174,7 +1206,7 @@ function drawDown(e) {
     }
     if (gest.size) { addGesture(e); return; }
   } else if (gest.size) { gest.clear(); gestStart = null; }
-  ink = { id: e.pointerId, type: e.pointerType, t0: Date.now(), sx: e.clientX, sy: e.clientY, pts: [], erased: new Set() };
+  ink = { id: e.pointerId, type: e.pointerType, t0: Date.now(), sx: e.clientX, sy: e.clientY, pts: [], erased: new Set(), seed: Math.random() * 1e6 | 0 };
   addInkPoint(e);
 }
 function addGesture(e) {
@@ -1203,7 +1235,9 @@ function addInkPoint(e) {
   const last = ink.pts[ink.pts.length - 1];
   if (last && Math.hypot(w.x - last.x, w.y - last.y) < 0.6 / view.z) return;
   ink.pts.push(w);
-  if (pen.erase) { eraseAt(w); return; }
+  if (pen.mode === 'erase') { eraseAt(w); return; }
+  if (pen.mode === 'move') { dragShard(w); return; }
+  if (pen.mode === 'shard') { if (!ink.raf) ink.raf = requestAnimationFrame(showShards); return; }
   const r = vp.getBoundingClientRect();
   const flat = []; ink.pts.forEach(p => flat.push(p.x, p.y));
   inkSvg.innerHTML = `<path d="${smoothPath(flat, view.z, view.z, view.x, view.y)}" stroke="${esc(pen.color)}" stroke-width="${pen.size * view.z}"/>`;
@@ -1213,11 +1247,16 @@ function drawUp(e) {
   if (!ink || e.pointerId !== ink.id) return;
   if (e.pointerType === 'pen') lastPen = Date.now();
   const st = ink; ink = null; inkSvg.innerHTML = '';
-  if (pen.erase) { if (st.erased.size) { st.erased.forEach(id => { const n = byId(id); if (n) normaliseSketch(n); }); commit(); } return; }
+  if (pen.mode === 'erase') { if (st.erased.size) { st.erased.forEach(id => { const n = byId(id); if (n) normaliseSketch(n); }); commit(); } return; }
+  if (pen.mode === 'move') { if (st.held && st.pts.length > 1) { normaliseSketch(st.held.n); commit(); } return; }
   if (!st.pts.length) return;
+  if (pen.mode === 'shard') { paintShards({ pts: st.pts, lay: pen.lay, big: pen.big, gem: pen.gem, seed: st.seed, flip: false }); return; }
   addStroke(simplify(st.pts, 0.7 / view.z));
 }
-function cancelInk() { ink = null; inkSvg.innerHTML = ''; }
+function cancelInk() {
+  if (ink && ink.held) { const h = ink.held; h.st.p = h.p; h.st.w = h.w; redrawSketch(h.n); }
+  ink = null; inkSvg.innerHTML = '';
+}
 
 /* Ramer-Douglas-Peucker, to keep stored strokes small */
 function simplify(pts, eps) {
@@ -1233,17 +1272,18 @@ function simplify(pts, eps) {
   return pts.filter((p, i) => keep[i]);
 }
 const sketchScale = n => n.w / (n.vw || 1);
-function addStroke(pts) {
+function addStroke(pts) { addMarks([{ c: pen.color, w: pen.size, p: pts.flatMap(p => [p.x, p.y]) }]); }
+/* marks come in canvas units and are stored in the sketch's own units */
+function addMarks(marks) {
   let n = sketchId && byId(sketchId);
-  const bx = pts.reduce((m, p) => ({ x0: Math.min(m.x0, p.x), y0: Math.min(m.y0, p.y), x1: Math.max(m.x1, p.x), y1: Math.max(m.y1, p.y) }), { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 });
+  const bx = marks.flatMap(m => m.p.reduce((a, v, i) => (i % 2 ? a[a.length - 1].y = v : a.push({ x: v }), a), [])).reduce((m, p) => ({ x0: Math.min(m.x0, p.x), y0: Math.min(m.y0, p.y), x1: Math.max(m.x1, p.x), y1: Math.max(m.y1, p.y) }), { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 });
   /* keep adding to the sketch you're working on while you stay near it; start a new one further away */
   if (n) { const m = 260; if (bx.x1 < n.x - m || bx.x0 > n.x + n.w + m || bx.y1 < n.y - m || bx.y0 > n.y + n.h + m) n = null; }
   if (!n) n = board.nodes.find(o => o.type === 'draw' && bx.x0 >= o.x && bx.x1 <= o.x + o.w && bx.y0 >= o.y && bx.y1 <= o.y + o.h);
   if (!n) { n = addNode({ type: 'draw', title: 'Sketch', strokes: [], vw: 1, vh: 1, x: bx.x0, y: bx.y0 - HDR, w: 1, h: 1 + HDR }); }
   sketchId = n.id;
   const s = sketchScale(n), ox = n.x, oy = n.y + HDR + outsH(n);
-  const flat = []; pts.forEach(p => flat.push(+((p.x - ox) / s).toFixed(1), +((p.y - oy) / s).toFixed(1)));
-  n.strokes = [...(n.strokes || []), { c: pen.color, w: +(pen.size / s).toFixed(2), p: flat }];
+  n.strokes = [...(n.strokes || []), ...marks.map(m => ({ ...m, w: +(m.w / s).toFixed(2), p: m.p.map((v, i) => +((v - (i % 2 ? oy : ox)) / s).toFixed(1)) }))];
   normaliseSketch(n);
   commit();
 }
@@ -1279,22 +1319,124 @@ function eraseAt(w) {
   });
 }
 
+/* ============================== shard brush ==============================
+   Paints crystals from the direction of the stroke alone: no pressure or tilt, because cheap pencils don't send any.
+   A short stroke is one shard, drawn from its foot to its tip. Every run of a zigzag is one shard. A long line is a
+   row of them, lying along it, standing out from it, or both. A shard is a stroke with two points (foot, tip), a
+   width `w`, a crystal `g` and a mirror flag `f`, so erasing, scaling and saving treat it like any other stroke. */
+const GEMS = { sunbeam: 'Sunbeam', emerald: 'Emerald', shadow: 'Shadowshard', rainbow: 'Rainbow', quartz: 'Quartz' }, GEM_W = 263, GEM_H = 560;
+const gemOf = g => Object.hasOwn(GEMS, g) ? g : 'quartz';
+/* each picture is loaded once and reused, so nothing flickers while painting */
+function shardUse(st) {
+  if (!$('#gems')) document.body.insertAdjacentHTML('beforeend', `<svg id="gems" width="0" height="0" style="position:absolute" aria-hidden="true"><defs>${Object.keys(GEMS).map(g => `<image id="gem-${g}" href="shards/${g}.webp" x="${-GEM_W / 2}" y="${-GEM_H}" width="${GEM_W}" height="${GEM_H}" preserveAspectRatio="none"/>`).join('')}</defs></svg>`);
+  const [x, y, tx, ty] = st.p, L = Math.hypot(tx - x, ty - y), a = Math.atan2(ty - y, tx - x) * 180 / Math.PI + 90;
+  return `<use href="#gem-${gemOf(st.g)}" transform="translate(${+x} ${+y}) rotate(${a.toFixed(1)}) scale(${((st.f ? -1 : 1) * st.w / GEM_W).toFixed(4)} ${(L / GEM_H).toFixed(4)})"/>`;
+}
+/* evenly spaced points along a stroke */
+function evenly(pts, step) {
+  const out = [pts[0]]; let last = pts[0];
+  for (const p of pts) { let d; while ((d = Math.hypot(p.x - last.x, p.y - last.y)) >= step) { last = { x: last.x + (p.x - last.x) * step / d, y: last.y + (p.y - last.y) * step / d }; out.push(last); } }
+  return out;
+}
+/* which side of a line is outside: away from the middle of a curve, upwards for a straight one. 1 = left of the direction of travel */
+function outside(q) {
+  let A = 0, len = 0; const a = q[0], b = q[q.length - 1];
+  q.forEach((p, i) => { const n = q[(i + 1) % q.length]; A += (p.x * n.y - n.x * p.y) / 2; if (i < q.length - 1) len += Math.hypot(n.x - p.x, n.y - p.y); });
+  if (Math.abs(A) > 0.02 * len * len) return A > 0 ? 1 : -1;
+  const dx = b.x - a.x, dy = b.y - a.y;
+  return (Math.abs(dx) > 0.3 * Math.abs(dy) ? dx : dy) >= 0 ? 1 : -1;
+}
+function layShards({ pts, lay, big, gem, seed, flip }) {
+  const rnd = (i, k) => { const v = Math.sin((seed % 9973) + i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
+  const shard = (x, y, a, L, i) => ({ g: gem, f: rnd(i, 7) > .5 ? 1 : 0, w: L * (.36 + .16 * rnd(i, 8)), p: [x, y, x + Math.cos(a) * L, y + Math.sin(a) * L] });
+  const from = (a, b, i) => shard(a.x, a.y, Math.atan2(b.y - a.y, b.x - a.x), Math.hypot(b.x - a.x, b.y - a.y), i);
+  const step = big / 10, q = evenly(pts, step), n = q.length, end = pts[pts.length - 1], far = Math.hypot(end.x - pts[0].x, end.y - pts[0].y);
+  if (n < 3) return [shard(pts[0].x, pts[0].y, -Math.PI / 2 + (rnd(0, 1) - .5) * .5 + (flip ? Math.PI : 0), big * .8, 0)];   // a tap
+  /* sharp turns split a scribble into runs */
+  const K = 2, turn = i => { const a = q[i - K], b = q[i], c = q[i + K], v = Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(b.y - a.y, b.x - a.x); return Math.abs(Math.atan2(Math.sin(v), Math.cos(v))); };
+  const cuts = [0];
+  for (let i = K; i < n - K; i++) { const t = turn(i); if (t > 1.7 && i - cuts[cuts.length - 1] > K && t >= (i + 1 < n - K ? turn(i + 1) : 0)) cuts.push(i); }
+  cuts.push(n - 1);
+  const out = [];
+  if (cuts.length > 3) {
+    const runs = cuts.slice(1).map((c, i) => [q[cuts[i]], q[c]]), mid = runs.map(([a, b]) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })), side = outside(mid) * (flip ? -1 : 1);
+    let was = null;
+    runs.forEach(([a, b], i) => {
+      const L = Math.hypot(b.x - a.x, b.y - a.y), m = mid[i], u = mid[Math.max(0, i - 2)], v = mid[Math.min(mid.length - 1, i + 2)];
+      if (L < big * .2 || (was && Math.hypot(m.x - was.x, m.y - was.y) < L * .12)) return;
+      was = m;
+      out.push(((b.x - a.x) * (v.y - u.y) - (b.y - a.y) * (v.x - u.x)) * side > 0 ? from(a, b, i) : from(b, a, i));
+    });
+    return out;
+  }
+  if ((n - 1) * step < big * 1.8 && far > big * .2) return [flip ? from(end, pts[0], 0) : from(pts[0], end, 0)];
+  const side = outside(q) * (flip ? -1 : 1), total = (n - 1) * step;
+  const at = s => { const i = clamp(Math.round(s / step), 0, n - 1), a = q[Math.max(0, i - 4)], b = q[Math.min(n - 1, i + 4)]; return { ...q[i], a: Math.atan2(b.y - a.y, b.x - a.x) }; };
+  const small = s => { const t = clamp(Math.min(s, total - s) / (big * 1.6), 0, 1); return .45 + .55 * t * (2 - t); };   // rows start and end small
+  const lying = (size, gap, id) => { const row = []; for (let s = size * .3, i = id; s < total; i++) { const p = at(s), L = size * (.75 + .5 * rnd(i, 1)) * small(s), a = p.a + (rnd(i, 2) - .5) * .45 + (flip ? Math.PI : 0), o = (rnd(i, 3) - .5) * size * .25; row.push(shard(p.x - Math.cos(a) * L / 2 + Math.sin(p.a) * o, p.y - Math.sin(a) * L / 2 - Math.cos(p.a) * o, a, L, i)); s += size * gap * (.8 + .4 * rnd(i, 4)); } return row; };
+  const standing = (size, gap, id) => { const row = []; for (let s = 0, i = id; s <= total; i++) { const p = at(s), L = size * (.6 + .7 * rnd(i, 1)) * small(s), a = p.a - side * Math.PI / 2 + (rnd(i, 2) - .5) * .55; row.push(shard(p.x - Math.cos(a) * L * .15, p.y - Math.sin(a) * L * .15, a, L, i)); s += size * gap * (.7 + .6 * rnd(i, 4)); } return row.sort((a, b) => b.w - a.w); };
+  if (lay === 'along') return lying(big, .6, 0);
+  if (lay === 'out') return standing(big, .26, 0);
+  return [...standing(big * .8, .3, 500), ...lying(big, .75, 0)];
+}
+function showShards() {
+  if (!ink || pen.mode !== 'shard') return;
+  ink.raf = 0;
+  const l = layShards({ pts: ink.pts, lay: pen.lay, big: pen.big, gem: pen.gem, seed: ink.seed, flip: false });
+  inkSvg.innerHTML = `<g transform="translate(${view.x} ${view.y}) scale(${view.z})">${l.map(shardUse).join('')}</g>`;
+}
+let lastLay = null;
+function paintShards(o) { addMarks(layShards(o)); lastLay = { o, at: hist.stack[hist.i] }; }
+/* the guess was wrong: put the last stroke's shards the other way round */
+function flipShards() {
+  if (!lastLay || lastLay.at !== hist.stack[hist.i]) return toast('Flip works on the shards you just painted.');
+  const o = { ...lastLay.o, flip: !lastLay.o.flip }; undo(); paintShards(o);
+}
+const redrawSketch = n => { const rec = els.get(n.id); if (rec) rec.sig = null; renderNode(n); };
+/* Move: pick up the shard under the pencil; near its tip, only the tip moves, which turns and stretches it */
+function dragShard(w) {
+  if (!ink.held) {
+    if (ink.pts.length > 1) return;
+    const r = 12 / view.z; let hit = null;
+    [...board.nodes].filter(n => n.type === 'draw').sort((a, b) => (b.z || 0) - (a.z || 0)).some(n => {
+      const s = sketchScale(n), x = (w.x - n.x) / s, y = (w.y - n.y - HDR - outsH(n)) / s;
+      const st = [...(n.strokes || [])].reverse().find(st => { if (!st.g) return false; const [ax, ay, bx, by] = st.p, vx = bx - ax, vy = by - ay, t = clamp(((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy || 1), 0, 1); return Math.hypot(x - ax - vx * t, y - ay - vy * t) < st.w / 2 + r / s && (hit = { t }); });
+      return st && (hit = { n, st, s, p: st.p, w: st.w, tip: hit.t > .75, from: w });
+    });
+    ink.held = hit; return;
+  }
+  const { n, st, s, p, w: w0, tip, from } = ink.held, dx = (w.x - from.x) / s, dy = (w.y - from.y) / s;
+  st.p = p.map((v, i) => +(v + (tip && i < 2 ? 0 : i % 2 ? dy : dx)).toFixed(1));
+  if (tip) st.w = +(w0 * Math.hypot(st.p[2] - p[0], st.p[3] - p[1]) / (Math.hypot(p[2] - p[0], p[3] - p[1]) || 1)).toFixed(2);
+  redrawSketch(n);
+}
+const LAYS = [['along', 'Lying', 'Long lines lay shards along the line'], ['out', 'Standing', 'Long lines grow shards out of the line'], ['mix', 'Both', 'Big ones lying, smaller ones standing behind']];
+const shardBar = () => `${Object.entries(GEMS).map(([g, t]) => `<button class="gem ${pen.gem === g ? 'on' : ''}" data-g="${g}" title="${t}" aria-label="${t}" aria-pressed="${pen.gem === g}"><img alt="" src="shards/${g}.webp"></button>`).join('')}<span class="tsep"></span>
+    ${LAYS.map(([k, t, h]) => `<button class="chip ${pen.lay === k ? 'on' : ''}" data-l="${k}" title="${h}" aria-pressed="${pen.lay === k}">${t}</button>`).join('')}<button class="chip" id="dFlip" title="Point the shards you just painted the other way">Flip</button><span class="tsep"></span>
+    <input type="range" id="dBig" min="12" max="200" value="${pen.big}" aria-label="Shard size" title="Shard size">`;
+function wireShardBar(bar) {
+  bar.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { pen.gem = b.dataset.g; renderDrawbar(); });
+  bar.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { pen.lay = b.dataset.l; renderDrawbar(); });
+  $('#dFlip').onclick = flipShards;
+  $('#dBig').oninput = e => { pen.big = +e.target.value; };
+}
+
 /* the floating bar above the toolbar while drawing */
 function renderDrawbar() {
   const bar = $('#drawbar');
   if (tool !== 'draw') { bar.hidden = true; return; }
   bar.hidden = false;
   const ic = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
-  bar.innerHTML = `<button class="tb ${pen.erase ? '' : 'on'}" id="dPen" title="Pen (D)">${ic('pen')}</button><button class="tb ${pen.erase ? 'on' : ''}" id="dErase" title="Eraser (E)">${ic('erase')}</button><span class="tsep"></span>
-    ${pen.swatches.map(c => `<button class="dot ${c === pen.color && !pen.erase ? 'on' : ''}" data-c="${esc(c)}" style="background:${esc(c)}" aria-label="${esc(c)}"></button>`).join('')}<button class="dot" id="dMore" title="Pick any colour" style="background:conic-gradient(red,#ff0,lime,cyan,blue,#f0f,red)"></button><span class="tsep"></span>
-    ${[2, 4, 9].map(z => `<button class="sz ${pen.size === z ? 'on' : ''}" data-z="${z}" aria-label="Size ${z}"><i style="width:${z + 3}px;height:${z + 3}px"></i></button>`).join('')}<span class="tsep"></span>
+  bar.innerHTML = `${[['pen', 'Pen (D)'], ['shard', 'Shard brush (B)'], ['move', 'Move a shard: drag it, or drag its tip to turn and stretch it'], ['erase', 'Eraser (E)']].map(([k, t]) => `<button class="tb ${pen.mode === k ? 'on' : ''}" data-m="${k}" title="${t}" aria-label="${t}">${ic(k)}</button>`).join('')}<button class="tb undo" id="dUndo" title="Undo" aria-label="Undo">${ic('undo')}</button><button class="tb redo" id="dRedo" title="Redo" aria-label="Redo">${ic('redo')}</button><span class="tsep"></span>
+    ${pen.mode === 'shard' ? shardBar() : `${pen.swatches.map(c => `<button class="dot ${c === pen.color && pen.mode === 'pen' ? 'on' : ''}" data-c="${esc(c)}" style="background:${esc(c)}" aria-label="${esc(c)}"></button>`).join('')}<button class="dot" id="dMore" title="Pick any colour" style="background:conic-gradient(red,#ff0,lime,cyan,blue,#f0f,red)"></button><span class="tsep"></span>
+    ${[2, 4, 9].map(z => `<button class="sz ${pen.size === z ? 'on' : ''}" data-z="${z}" aria-label="Size ${z}"><i style="width:${z + 3}px;height:${z + 3}px"></i></button>`).join('')}`}<span class="tsep"></span>
     <button class="chip ${pen.stylusOnly ? 'on' : ''}" id="dStylus" title="When on, fingers and palms never draw">Stylus only</button>
     <button class="chip" id="dDone">Done</button>`;
-  bar.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { pen.color = b.dataset.c; pen.erase = false; setTool('draw'); });
+  bar.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { pen.color = b.dataset.c; pen.mode = 'pen'; setTool('draw'); });
   bar.querySelectorAll('[data-z]').forEach(b => b.onclick = () => { pen.size = +b.dataset.z; renderDrawbar(); });
-  $('#dPen').onclick = () => { pen.erase = false; setTool('draw'); };
-  $('#dErase').onclick = () => { pen.erase = true; setTool('draw'); };
-  $('#dMore').onclick = e => openPicker(pen.color, e.target, hex => { pen.color = hex; pen.erase = false; if (!pen.swatches.includes(hex)) pen.swatches = [hex, ...pen.swatches].slice(0, 8); });
+  bar.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { pen.mode = b.dataset.m; setTool('draw'); if (pen.mode === 'move') toast('Drag a shard to move it. Drag its tip to turn and stretch it.'); });
+  $('#dUndo').onclick = undo; $('#dRedo').onclick = redo; paintUndo();
+  if (pen.mode === 'shard') wireShardBar(bar); else $('#dMore').onclick = e => openPicker(pen.color, e.target, hex => { pen.color = hex; pen.mode = 'pen'; if (!pen.swatches.includes(hex)) pen.swatches = [hex, ...pen.swatches].slice(0, 8); });
   $('#dStylus').onclick = () => { pen.stylusOnly = !pen.stylusOnly; lsSet('moodboard-pen', pen.stylusOnly ? 1 : 0); renderDrawbar(); toast(pen.stylusOnly ? 'Only a stylus draws. Two fingers pan and zoom.' : 'Touch draws too. Two fingers pan and zoom; palms are ignored.'); };
   $('#dDone').onclick = () => setTool('select');
 }
@@ -1317,6 +1459,21 @@ window.addEventListener('drop', e => {
   if (txt) pasteText(txt, p);
 });
 let clip = null, pasteHandled = false;
+function copySel() { if (!sel.size) return; const ns = board.nodes.filter(n => sel.has(n.id)).map(clean); clip = { nodes: ns, edges: board.edges.filter(ed => sel.has(ed.from) && sel.has(ed.to)), marker: '[moodboard-nodes]' }; try { navigator.clipboard.writeText(clip.marker).catch(() => { }); } catch (er) { } toast(`Copied ${ns.length} node${ns.length > 1 ? 's' : ''}`); }
+/* a tapped Paste sends no paste event, so read the clipboard; the marker means nodes were copied last */
+async function pasteTap() {
+  const ours = () => { mouse = { x: -1, y: -1 }; pasteClip(); };
+  try {
+    for (const it of await navigator.clipboard.read()) {
+      const im = it.types.find(t => t.startsWith('image/'));
+      if (im) return addFiles([new File([await it.getType(im)], 'pasted.' + im.split('/')[1], { type: im })], centre());
+      const t = it.types.includes('text/plain') ? await (await it.getType('text/plain')).text() : '';
+      if (clip && t === clip.marker) return ours();
+      if (t.trim()) return pasteText(t, centre());
+    }
+  } catch (e) { if (clip) return ours(); return toast('The browser didn’t allow pasting. Tap Paste again and allow it.'); }
+  toast('There’s nothing to paste yet.');
+}
 document.addEventListener('paste', e => {
   if (!board || readOnly || isTyping(e.target)) return;
   const items = [...(e.clipboardData ? e.clipboardData.files : [])];
@@ -1359,7 +1516,7 @@ window.addEventListener('keydown', e => {
   if (mod && k === 'y') { e.preventDefault(); redo(); return; }
   if (mod && k === 'a') { e.preventDefault(); select(board.nodes.map(n => n.id)); return; }
   if (mod && k === 'd') { e.preventDefault(); if (!readOnly && sel.size) duplicate(board.nodes.filter(n => sel.has(n.id))); return; }
-  if (mod && k === 'c') { if (sel.size) { const ns = board.nodes.filter(n => sel.has(n.id)).map(clean); clip = { nodes: ns, edges: board.edges.filter(ed => sel.has(ed.from) && sel.has(ed.to)), marker: '[moodboard-nodes]' }; try { navigator.clipboard.writeText(clip.marker).catch(() => { }); } catch (er) { } toast(`Copied ${ns.length} node${ns.length > 1 ? 's' : ''}`); } return; }
+  if (mod && k === 'c') { copySel(); return; }
   if (mod && k === 'v') { pasteHandled = false; setTimeout(() => { if (!pasteHandled && clip && !readOnly) pasteClip(); }, 60); return; }
   if (grab) { if (k === 'enter') endGrab(); if (k === 'escape') cancelGrab(); e.preventDefault(); return; }
   /* Blender node-editor keys */
@@ -1390,8 +1547,10 @@ window.addEventListener('keydown', e => {
   if (k === 'enter' && sel.size === 1) { const n = byId([...sel][0]); if (n.type === 'note' || n.type === 'text') { e.preventDefault(); editText(n); } return; }
   if (e.key.startsWith('Arrow') && sel.size && !readOnly) { e.preventDefault(); const st = e.shiftKey ? 10 : 1; board.nodes.filter(n => sel.has(n.id)).forEach(n => { if (k === 'arrowleft') n.x -= st; if (k === 'arrowright') n.x += st; if (k === 'arrowup') n.y -= st; if (k === 'arrowdown') n.y += st; }); refresh(); clearTimeout(nudgeT); nudgeT = setTimeout(commit, 400); return; }
   if (mod) return;
-  if (k === 'e') { pen.erase = true; setTool('draw'); return; }
-  if (k === 'd') { pen.erase = false; setTool('draw'); return; }
+  if (k === 'e') { pen.mode = 'erase'; setTool('draw'); return; }
+  if (k === 'd') { pen.mode = 'pen'; setTool('draw'); return; }
+  if (k === 'b') { pen.mode = 'shard'; setTool('draw'); return; }
+  if ((k === '[' || k === ']') && pen.mode === 'shard') { pen.big = clamp(Math.round(pen.big * (k === ']' ? 1.2 : 1 / 1.2)), 12, 200); renderDrawbar(); return; }
   if (k === '[' || k === ']') { const zs = [2, 4, 9], i = zs.indexOf(pen.size); pen.size = zs[clamp(i + (k === ']' ? 1 : -1), 0, 2)]; renderDrawbar(); return; }
   const map = { v: 'select', t: 'text', l: 'link', p: 'palette', s: 'section', i: 'pick', u: 'upload' };
   if (map[k]) setTool(map[k]);
@@ -1470,7 +1629,7 @@ function openAdd(cx, cy) {
   renderAddList('');
   addEl.style.left = clamp(cx, 8, innerWidth - addEl.offsetWidth - 8) + 'px';
   addEl.style.top = clamp(cy, 8, innerHeight - addEl.offsetHeight - 8) + 'px';
-  const q = $('#addQ'); q.focus();
+  const q = $('#addQ'); if (!isTouch()) q.focus();   // on a tablet the keyboard would cover the list
   q.addEventListener('input', () => { addSel = 0; renderAddList(q.value); });
   q.addEventListener('keydown', e => {
     e.stopPropagation();
@@ -1497,18 +1656,65 @@ function renderAddList(q) {
   $('#addList').querySelectorAll('.am').forEach(b => b.onclick = () => runAdd(b.dataset.act));
 }
 function closeAdd() { addEl.hidden = true; }
+
+/* ---------- touch: a button for everything that is otherwise a shortcut ---------- */
+const isTouch = () => $('#app').classList.contains('touch');
+if (matchMedia('(any-pointer:coarse)').matches) $('#app').classList.add('touch');
+window.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') $('#app').classList.add('touch'); }, true);
+const actsEl = $('#acts');
+/* what you can do with the selection, above the toolbar */
+function renderActs() {
+  const ns = board ? board.nodes.filter(n => sel.has(n.id)) : [], n = ns.length === 1 ? ns[0] : null, wired = ns.filter(o => o.type !== 'section');
+  const A = readOnly || crop || tool === 'draw' || !isTouch() ? [] : selEdge ? [['Delete wire', deleteSelection, 1]] : !ns.length ? [] : [
+    n && (n.type === 'note' || n.type === 'text') && ['Edit text', () => editText(n)],
+    n && n.type === 'image' && ['Crop', () => startCrop(n)],
+    n && n.type === 'draw' && ['Keep drawing', () => { pen.mode = 'pen'; setTool('draw'); sketchId = n.id; }],
+    ['Duplicate', () => duplicate(ns)],
+    ['Copy', () => { copySel(); toast('Copied. Paste is under the three dots.'); }],
+    wired.length > 1 && ['Link', linkSelected],
+    ['Frame', frameSelected],
+    wired.length && [wired.every(o => o.collapsed) ? 'Expand' : 'Collapse', () => { collapseSelected(); renderActs(); }],
+    ['Delete', deleteSelection, 1]
+  ].filter(Boolean);
+  actsEl.hidden = !A.length;
+  actsEl.innerHTML = A.map(a => `<button class="${a[2] ? 'dan' : ''}">${a[0]}</button>`).join('');
+  actsEl.querySelectorAll('button').forEach((b, i) => { b.onclick = A[i][1]; });
+}
+function nudge(dx, dy) {
+  if (readOnly || !sel.size) return toast('Select something to nudge first.');
+  board.nodes.filter(n => sel.has(n.id)).forEach(n => { n.x += dx; n.y += dy; });
+  refresh(); clearTimeout(nudgeT); nudgeT = setTimeout(commit, 400);
+}
+/* put the open menu just above the button that opened it */
+function overTool(t) {
+  const b = $(`[data-tool=${t}]`).getBoundingClientRect(); $('#toast').hidden = true;
+  addEl.style.left = clamp(b.right - addEl.offsetWidth, 8, innerWidth - addEl.offsetWidth - 8) + 'px';
+  addEl.style.top = Math.max(8, b.top - addEl.offsetHeight - 12) + 'px';
+}
+function openMore() {
+  const M = [['Paste', pasteTap], ['Select everything', () => { setTool('select'); select(board.nodes.map(n => n.id)); }], ['Select nothing', () => { selEdge = null; select([]); }],
+    ['Fit everything on screen', () => fitView()], ['Zoom to the selection', () => { const ns = board.nodes.filter(n => sel.has(n.id)); if (ns.length) fitView(ns); else toast('Select something first.'); }], ['Zoom to 100%', () => $('#zPct').click()],
+    [panelOff ? 'Show the side panel' : 'Hide the side panel', () => { panelOff = !panelOff; renderInspector(); }]];
+  addEl.innerHTML = M.map(m => `<button class="am"><span>${m[0]}</span></button>`).join('') + `<h5>Nudge the selection</h5><div class="nudge">${[['←', 'left'], ['↑', 'up'], ['↓', 'down'], ['→', 'right']].map(([a, l]) => `<button class="btn" aria-label="Nudge ${l}">${a}</button>`).join('')}</div>`;
+  addEl.hidden = false;
+  overTool('more');
+  addEl.querySelectorAll('.am').forEach((x, i) => { x.onclick = () => { closeAdd(); M[i][1](); }; });
+  addEl.querySelectorAll('.nudge button').forEach((x, i) => { x.onclick = () => nudge([-1, 0, 0, 1][i], [0, -1, 1, 0][i]); });
+}
+
 function runAdd(act) {
   closeAdd();
   if (act.startsWith('f:')) { const fi = $('#fileIn'); fi.accept = act.slice(2); addAt = addPt; fi.click(); return; }
   if (act === 'extract') { const n = byId([...sel][0]); if (n) paletteFromNode(n); return; }
   if (act === 'frame') return frameSelected();
-  if (act === 'draw') { pen.erase = false; return setTool('draw'); }
+  if (act === 'draw') { pen.mode = 'pen'; return setTool('draw'); }
   placeNode(act, addPt);
 }
 document.addEventListener('pointerdown', e => { if (!addEl.hidden && !addEl.contains(e.target)) closeAdd(); }, true);
 window.addEventListener('keyup', e => { if (e.key === ' ') { space = false; vp.classList.remove('pan'); } if (e.key.toLowerCase() === 'k') knifeKey = false; });
 window.addEventListener('blur', () => { space = false; vp.classList.remove('pan'); });
 
+$('#undoBtn').onclick = undo; $('#redoBtn').onclick = redo;
 $('#zIn').onclick = () => zoomBy(1.25);
 $('#zOut').onclick = () => zoomBy(0.8);
 $('#zPct').onclick = () => { const r = vp.getBoundingClientRect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, 1); };
@@ -1617,7 +1823,7 @@ function takeRemote(remote) {
   topZ = Math.max(topZ, ...board.nodes.map(n => n.z || 0));
   sel = new Set([...sel].filter(byId)); if (selEdge && !edges.some(e => e.id === selEdge)) selEdge = null;
   renderAll();
-  hist.stack = hist.stack.slice(0, hist.i + 1); hist.stack.push(snap()); hist.i = hist.stack.length - 1;
+  hist.stack = hist.stack.slice(0, hist.i + 1); hist.stack.push(snap()); hist.i = hist.stack.length - 1; paintUndo();
   return true;
 }
 const busyNow = () => crop || dirty || saving || drag || ink || grab || pointers.size || isTyping(document.activeElement);
