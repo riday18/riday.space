@@ -72,5 +72,5 @@ Personal portfolio for Riday Raheja, a 3D artist (product visualization, motion 
 ## Campaign showcase pages (/visuals/<name>)
 
 - `visuals/deez/index.html` plus the shared `visuals/work.css`. Copy the folder for the next campaign (Zero, Blink, Jury).
-- The brands are invented; the pages show the visual fidelity of Riday's work and must not look like brand pages. Pictures lead, words stay at a line or two, and there are no empty slots.
+- The brands are invented; the pages show the visual fidelity of Riday's work and must not look like brand pages. The only visible words are the campaign name: no description line and no labels on the model-to-final slider (Riday, Dec 2026). No empty slots.
 - Close-ups are cropped from the full-size photo, and each `.spot` box holds the crop's centre and width in %, so change both together. The model and final pictures must share one camera.
