@@ -68,3 +68,9 @@ Personal portfolio for Riday Raheja, a 3D artist (product visualization, motion 
 - Anyone can ask for an account with a username and password; Riday (role `owner`) approves them under the round button, People. Boards and files are private to each account.
 - Each board has its own look (`board.look`: background, pattern, corners, node names, wires), set from the palette button; presets are `LOOKS` in `board.js`. Pictures can carry words (`cap`, `capSize`).
 - Share button: one view-only link per board (`/moodboard/#view=<token>`, D1 table `shares`), no account needed. The Worker's `shared/` route only gives that board and the files on it; turning the link off kills it for good (a new one gets a new token).
+
+## Campaign showcase pages (/visuals/<name>)
+
+- `visuals/deez/index.html` plus the shared `visuals/work.css`. Copy the folder for the next campaign (Zero, Blink, Jury).
+- The brands are invented; the pages show the visual fidelity of Riday's work and must not look like brand pages. The only visible words are the campaign name: no description line and no labels on the model-to-final slider (Riday, Dec 2026). No empty slots.
+- Close-ups are cropped from the full-size photo, and each `.spot` box holds the crop's centre and width in %, so change both together. The model and final pictures must share one camera.
