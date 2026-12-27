@@ -9,6 +9,8 @@
     });
   };
   var slugify = function (s) { return String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); };
+  // Projects with their own page link to it; the rest open in the viewer.
+  var workHref = function (p) { return p.link || "#/work/" + p.slug; };
   var clamp = function (v, a, b) { return Math.max(a, Math.min(b, v)); };
   var num = function (v, d) { v = Number(v); return isFinite(v) ? v : d; };
   var hashStr = function (s) { var h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
@@ -402,7 +404,7 @@
       var glow = p.cover ? '<span class="tile-glow"><img src="' + esc(p.cover) + '" alt="" loading="lazy" decoding="async"></span>' : '<span class="tile-glow is-blank"></span>';
       return '<li class="tile" data-i="' + idx + '" style="width:' + r.w.toFixed(1) + "px;height:" + r.h.toFixed(1) +
         "px;transform:translate3d(" + r.x.toFixed(1) + "px," + r.y.toFixed(1) + "px,0);--blur:" + blur.toFixed(1) + "px;--label:" + clamp(r.w * 0.045, 10, 15).toFixed(1) + "px;--hover:" + num(opts.hover_scale, 1.06) + '">' +
-        '<div class="tile-pop"><a class="tile-a" href="#/work/' + esc(p.slug) + '" aria-label="' + esc(p.title) + (p.year ? ", " + esc(p.year) : "") + '">' +
+        '<div class="tile-pop"><a class="tile-a" href="' + esc(workHref(p)) + '" aria-label="' + esc(p.title) + (p.year ? ", " + esc(p.year) : "") + '">' +
         glow + '<span class="tile-media">' + media + "</span></a></div></li>";
     }
 
@@ -1024,7 +1026,7 @@
         '<p class="viewer-meta">' + meta + "</p>" +
         (desc ? '<div class="viewer-desc">' + desc + "</div>" : "") +
         (media ? '<div class="viewer-media">' + media + "</div>" : '<p class="viewer-empty">Images and video for this project are coming soon.</p>') +
-        '<div class="viewer-nav"><a href="#/work/' + esc(prev.slug) + '">Previous: ' + esc(prev.title) + '</a><a href="#/work/' + esc(next.slug) + '">Next: ' + esc(next.title) + "</a></div>";
+        '<div class="viewer-nav"><a href="' + esc(workHref(prev)) + '">Previous: ' + esc(prev.title) + '</a><a href="' + esc(workHref(next)) + '">Next: ' + esc(next.title) + "</a></div>";
       if (!dlg.open) {
         opener = document.activeElement;
         if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");

@@ -41,6 +41,7 @@ collections:
                 options: ["Events and promo", "Product and commercial", "Personal work"]
               - { label: Collage image, name: cover, widget: image, required: false, hint: "Any size or shape. The collage reads the real proportions. Around 1600px on the long side, .webp or .jpg." }
               - { label: Animated preview, name: preview, widget: image, required: false, hint: "Optional animated .webp that plays when someone hovers over the image." }
+              - { label: Own page, name: link, widget: string, required: false, hint: "For example /visuals/deez. Clicking the image opens this page instead of the pop-up. Leave empty for the pop-up." }
               - { label: One-line summary, name: summary, widget: string, required: false }
               - { label: Your role, name: role, widget: string, required: false }
               - { label: Tools, name: tools, widget: string, required: false, default: Blender }
