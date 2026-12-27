@@ -532,6 +532,22 @@
         }
       ],
       "relevance": 7
+    },
+    {
+      "title": "Deez",
+      "year": "2026",
+      "category": "Product and commercial",
+      "cover": "/visuals/deez/img/hazelnut.webp",
+      "link": "/visuals/deez",
+      "relevance": 9
+    },
+    {
+      "title": "Zero",
+      "year": "2026",
+      "category": "Product and commercial",
+      "cover": "/visuals/zero/img/macro.webp",
+      "link": "/visuals/zero",
+      "relevance": 9
     }
   ]
 }
