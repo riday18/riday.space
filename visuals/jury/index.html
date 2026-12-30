@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Hidden from search until Riday says the page is ready. Delete this line then. -->
+<meta name="robots" content="noindex">
+<title>Jury | riday.space</title>
+<meta name="description" content="Jewellery visuals by Riday Raheja. A concept project.">
+<meta name="theme-color" content="#000000">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/visuals/work.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the work</a>
+
+<header class="nav">
+  <nav class="nav-links" aria-label="Main"><a href="/">work</a></nav>
+  <a class="nav-logo" href="/">riday.space</a>
+</header>
+
+<main id="main">
+  <div class="head">
+    <h1>Jury</h1>
+  </div>
+
+  <div class="zoom square">
+    <figure>
+      <a href="img/hero-full.webp" aria-label="Open the picture at full size"><img src="img/hero.webp" width="1400" height="1400" alt="Close view of a ring with green stones and a silver band on black"></a>
+      <span class="spot" style="--x: 15%; --y: 46%; --w: 28%" aria-hidden="true"></span>
+      <span class="spot" style="--x: 46%; --y: 33%; --w: 34%" aria-hidden="true"></span>
+      <span class="spot" style="--x: 50%; --y: 56%; --w: 24%" aria-hidden="true"></span>
+      <span class="spot" style="--x: 76%; --y: 68%; --w: 34%" aria-hidden="true"></span>
+    </figure>
+    <div class="close">
+      <figure><img src="img/close-band.webp" width="672" height="538" alt="Close-up of the polished metal folding around the stones"></figure>
+      <figure><img src="img/close-stone.webp" width="816" height="652" alt="Close-up of the largest cut stones"></figure>
+      <figure><img src="img/close-small.webp" width="576" height="460" alt="Close-up of a small stone sunk into the band"></figure>
+      <figure><img src="img/close-facets.webp" width="816" height="652" alt="Close-up of the cut faces inside a stone"></figure>
+    </div>
+  </div>
+
+  <div class="pair">
+    <figure class="cmp3">
+      <img src="img/slider-emerald-hand.webp" alt="The emerald ring worn on a hand" width="1600" height="1600" loading="lazy" draggable="false">
+      <img class="lit" src="img/slider-emerald-lit.webp" alt="The same ring lit on black" width="1600" height="1600" loading="lazy" draggable="false">
+      <img class="wire" src="img/slider-emerald-wire.webp" alt="The same ring as a grey model with mesh lines" width="1600" height="1600" loading="lazy" draggable="false">
+      <input class="a" type="range" min="0" max="100" step="0.1" value="46.8" autocomplete="off" aria-label="Border between the grey model and the lit ring">
+      <input class="b" type="range" min="0" max="100" step="0.1" value="53.2" autocomplete="off" aria-label="Border between the lit ring and the hand">
+      <span class="la" aria-hidden="true"></span><span class="lb" aria-hidden="true"></span>
+    </figure>
+    <figure class="cmp3" style="--a: .43; --b: .49">
+      <img src="img/slider-sunbeam-hand.webp" alt="The amber ring worn on a relaxed hand" width="1600" height="1600" loading="lazy" draggable="false">
+      <img class="lit" src="img/slider-sunbeam-lit.webp" alt="The same ring lit on black" width="1600" height="1600" loading="lazy" draggable="false">
+      <img class="wire" src="img/slider-sunbeam-wire.webp" alt="The same ring as a grey model with mesh lines" width="1600" height="1600" loading="lazy" draggable="false">
+      <input class="a" type="range" min="0" max="100" step="0.1" value="43" autocomplete="off" aria-label="Second slider: border between the grey model and the lit ring">
+      <input class="b" type="range" min="0" max="100" step="0.1" value="49" autocomplete="off" aria-label="Second slider: border between the lit ring and the hand">
+      <span class="la" aria-hidden="true"></span><span class="lb" aria-hidden="true"></span>
+    </figure>
+  </div>
+
+  <div class="row five">
+    <figure><img src="img/emerald.webp" width="800" height="1000" alt="Ring with green stones and a silver band, floating on black" loading="lazy"></figure>
+    <figure><img src="img/quartz.webp" width="800" height="1000" alt="Ring with icy blue stones and a frosted silver band, floating on black" loading="lazy"></figure>
+    <figure><img src="img/rainbow.webp" width="800" height="1000" alt="Ring with rainbow stones and a silver band, floating on black" loading="lazy"></figure>
+    <figure><img src="img/shadow.webp" width="800" height="1000" alt="Ring with near-black violet stones and a black band, floating on black" loading="lazy"></figure>
+    <figure><img src="img/sunbeam.webp" width="800" height="1000" alt="Ring with amber stones and a gold band, floating on black" loading="lazy"></figure>
+  </div>
+
+  <div class="pair both">
+    <figure><img src="img/quartz-close.webp" width="1400" height="1400" alt="Close view of the ring with icy blue stones and a frosted silver band" loading="lazy"></figure>
+    <figure><img src="img/rainbow-close.webp" width="1400" height="1400" alt="Close view of the ring with rainbow stones and a silver band" loading="lazy"></figure>
+    <figure><img src="img/shadow-close.webp" width="1400" height="1400" alt="Close view of the ring with near-black violet stones and a black band" loading="lazy"></figure>
+    <figure><img src="img/sunbeam-close.webp" width="1400" height="1400" alt="Close view of the ring with amber stones and a gold band" loading="lazy"></figure>
+  </div>
+</main>
+<script>
+for (const f of document.querySelectorAll('.cmp3')) {
+  const a = f.querySelector('.a'), b = f.querySelector('.b');
+  // The borders can't cross: the one being dragged pushes the other along.
+  const move = e => {
+    if (+a.value > +b.value) e.target === a ? b.value = a.value : a.value = b.value;
+    f.style.setProperty('--a', a.value / 100); f.style.setProperty('--b', b.value / 100);
+  };
+  a.addEventListener('input', move); b.addEventListener('input', move);
+}
+</script>
+</body>
+</html>

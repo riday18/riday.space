@@ -71,7 +71,8 @@ Personal portfolio for Riday Raheja, a 3D artist (product visualization, motion 
 
 ## Campaign showcase pages (/visuals/<name>)
 
-- `visuals/deez/index.html` and `visuals/zero/index.html`, plus the shared `visuals/work.css`. Copy a folder for the next campaign (Blink, Jury).
-- Each has a tile in the home page collage: a project in `content/projects.json` with `link` set to its page (a tile without `link` opens the pop-up viewer).
+- `visuals/deez/`, `visuals/zero/`, `visuals/jury/` and `visuals/blink/` (an `index.html` and `img/` each), plus the shared `visuals/work.css`. Copy a folder for the next campaign.
+- Jury's sliders have three stages in one frame (`.cmp3`: grey model, lit render, worn on a hand); the script at the end of its page keeps the two borders from crossing.
+- Deez and Zero each have a tile in the home page collage: a project in `content/projects.json` with `link` set to its page (a tile without `link` opens the pop-up viewer).
 - The brands are invented; the pages show the visual fidelity of Riday's work and must not look like brand pages. The only visible words are the campaign name: no description line and no labels on the model-to-final slider (Riday, Dec 2026). No empty slots.
-- Close-ups are cropped from the full-size photo, and each `.spot` box holds the crop's centre and width in %, so change both together. Only add the model-to-final slider when both pictures share one camera (Zero has no such pair).
+- Close-ups are cropped from the full-size photo, and each `.spot` box (one very thin line, no numbers: Riday, Dec 2026) holds the crop's centre and width in %, so change both together. Only add the model-to-final slider when both pictures share one camera (Zero has no such pair).
