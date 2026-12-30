@@ -1,0 +1,41 @@
+/* Landing page for /visuals. Loaded after style.css and work.css. */
+main.land { width: auto; padding-inline: 0; padding-bottom: 0; overflow-x: clip; }
+.land h1, .land h2 { margin: 0; font-weight: 900; line-height: 1; letter-spacing: -0.035em; text-wrap: balance; }
+.land h1 { font-size: clamp(2.5rem, 5vw, 6rem); }
+.land h2 { font-size: clamp(1.9rem, 3vw, 3.5rem); }
+.land p { margin: 1.4rem 0 0; font-size: clamp(1.05rem, 1.15vw, 1.35rem); line-height: 1.5; color: var(--soft); max-width: 34em; text-wrap: pretty; }
+.land .you { color: #fff; font-weight: 600; }
+.go { display: inline-block; margin-top: 2rem; padding: 0.95em 1.6em; border-radius: 99px; background: #fff; color: #000; font-weight: 600; font-size: clamp(1.05rem, 1.15vw, 1.35rem); text-decoration: none; transition: box-shadow 0.3s, scale 0.3s; }
+.go:hover, .go:focus-visible { scale: 1.04; box-shadow: 0 0 40px rgba(255, 255, 255, 0.45); }
+.more { display: inline-block; margin-top: 1.4rem; padding: 0.4em 0; color: var(--soft); text-underline-offset: 0.25em; }
+.more:hover { color: #fff; }
+
+.open { display: grid; min-height: calc(100svh - var(--nav-h)); grid-template-columns: minmax(0, 1fr); align-content: space-evenly; justify-items: center; text-align: center; gap: 32px; padding: 40px 6vw; }
+.open h1 { max-width: 15em; }
+.open .say p { margin-inline: auto; }
+.reel { display: grid; justify-content: center; grid-template-columns: repeat(5, min(25vw, 42vh)); gap: 32px; }
+
+.part { display: grid; grid-template-columns: 5fr 7fr; align-items: center; gap: 6vw; width: min(84vw, 1400px); margin: 20vh auto 0; }
+.flip .say { order: 1; }
+.flip { grid-template-columns: 7fr 5fr; }
+/* The photo is as tall as the two close-ups and the gap between them. */
+.three { --gap: 24px; display: grid; gap: var(--gap); grid-template-columns: 1fr calc((125% - 2.25 * var(--gap)) / 2.85); align-items: start; }
+.three > :first-child { grid-row: span 2; }
+.pics > .cmp3 { width: min(100%, 74vh); margin-inline: auto; }
+.rings { display: grid; grid-template-columns: repeat(4, 1fr); width: min(100%, 74vh); margin: 8px auto 0; }
+.rings img { width: 100%; height: auto; }
+
+.ask { display: grid; justify-items: center; align-content: center; min-height: 80vh; margin-top: 12vh; padding: 0 6vw; text-align: center; }
+.ask h2 { font-size: clamp(2.3rem, 5vw, 6rem); }
+.land .or { font-size: 1rem; color: var(--mute); }
+.or a { color: var(--soft); }
+
+@media (max-width: 700px) {
+  .open { gap: 28px; padding: 24px 16px; }
+  .reel { grid-template-columns: repeat(3, 56vw); gap: 12px; }
+  .reel figure:nth-child(n + 4) { display: none; }
+  .part, .flip { grid-template-columns: 1fr; gap: 28px; width: calc(100% - 32px); margin-top: 96px; }
+  .flip .say { order: 0; }
+  .three { --gap: 12px; }
+  .go { padding: 1em 1.6em; }
+}

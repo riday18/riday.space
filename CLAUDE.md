@@ -69,6 +69,11 @@ Personal portfolio for Riday Raheja, a 3D artist (product visualization, motion 
 - Each board has its own look (`board.look`: background, pattern, corners, node names, wires), set from the palette button; presets are `LOOKS` in `board.js`. Pictures can carry words (`cap`, `capSize`).
 - Share button: one view-only link per board (`/moodboard/#view=<token>`, D1 table `shares`), no account needed. The Worker's `shared/` route only gives that board and the files on it; turning the link off kills it for good (a new one gets a new token).
 
+## Landing page (/visuals)
+
+- `visuals/index.html` and `visuals/landing.css`, on top of `work.css` and `work.js`. It sells: each part names a detail you can see, then says what it means for the client ("For you: ..."), and it all leads to one button, an email to Riday (Riday, Dec 2026).
+- No brand names in its text: they are placeholders. The "no call to action" rule above is for the home page only.
+
 ## Campaign showcase pages (/visuals/<name>)
 
 - `visuals/deez/`, `visuals/zero/`, `visuals/jury/` and `visuals/blink/` (an `index.html` and `img/` each), plus the shared `visuals/work.css` and `visuals/work.js`. `work.js` gives the pictures the home tiles' float, cursor push and halo (same numbers as `show()` in `app.js`); a slider holds still under the cursor. Pictures sit in a centred frame with 32px gaps (Riday, Dec 2026: full-width was too big). Copy a folder for the next campaign.
