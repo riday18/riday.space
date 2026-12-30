@@ -8,9 +8,7 @@ figure img { width: 100%; height: auto; }
 /* The columns make the 4:5 photo exactly as tall as two rows of 5:4 close-ups. */
 .zoom { display: grid; grid-template-columns: 39.1fr 60.9fr; gap: var(--gap); align-items: start; }
 .close { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); }
-.spot { position: absolute; left: var(--x); top: var(--y); width: var(--w); aspect-ratio: 5 / 4; transform: translate(-50%, -50%); border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4); pointer-events: none; }
-.num { position: absolute; left: 0; top: 0; padding: 0.3em 0.5em; background: #fff; color: #000; font-weight: 600; font-size: 1rem; line-height: 1; }
-.num.right { left: auto; right: 0; }
+.spot { position: absolute; left: var(--x); top: var(--y); width: var(--w); aspect-ratio: 5 / 4; transform: translate(-50%, -50%); border: 1px solid rgba(255, 255, 255, 0.55); pointer-events: none; }
 
 .pair, .row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); margin-top: var(--gap); }
 .row { grid-template-columns: repeat(3, 1fr); }
@@ -45,6 +43,5 @@ figure img { width: 100%; height: auto; }
   .duo .close { grid-template-columns: 1fr; }
 }
 
-/* Black markers for a photo with a white background */
-.on-white .spot { border-color: #000; box-shadow: none; }
-.on-white .num { background: #000; color: #fff; }
+/* Black boxes for a photo with a white background */
+.on-white .spot { border-color: rgba(0, 0, 0, 0.45); }
