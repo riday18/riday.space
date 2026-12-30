@@ -71,7 +71,7 @@ Personal portfolio for Riday Raheja, a 3D artist (product visualization, motion 
 
 ## Campaign showcase pages (/visuals/<name>)
 
-- `visuals/deez/`, `visuals/zero/`, `visuals/jury/` and `visuals/blink/` (an `index.html` and `img/` each), plus the shared `visuals/work.css`. Copy a folder for the next campaign.
+- `visuals/deez/`, `visuals/zero/`, `visuals/jury/` and `visuals/blink/` (an `index.html` and `img/` each), plus the shared `visuals/work.css` and `visuals/work.js`. `work.js` gives the pictures the home tiles' float, cursor push and halo (same numbers as `show()` in `app.js`); a slider holds still under the cursor. Pictures sit in a centred frame with 32px gaps (Riday, Dec 2026: full-width was too big). Copy a folder for the next campaign.
 - Jury's sliders have three stages in one frame (`.cmp3`: grey model, lit render, worn on a hand); the script at the end of its page keeps the two borders from crossing.
 - Deez and Zero each have a tile in the home page collage: a project in `content/projects.json` with `link` set to its page (a tile without `link` opens the pop-up viewer).
 - The brands are invented; the pages show the visual fidelity of Riday's work and must not look like brand pages. The only visible words are the campaign name: no description line and no labels on the model-to-final slider (Riday, Dec 2026). No empty slots.
