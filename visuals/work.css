@@ -48,3 +48,31 @@ figure img { width: 100%; height: auto; }
 /* Black markers for a photo with a white background */
 .on-white .spot { border-color: #000; box-shadow: none; }
 .on-white .num { background: #000; color: #fff; }
+
+/* A square photo as tall as its two rows of close-ups (Jury) */
+@media (min-width: 701px) { .square { grid-template-columns: 44.5fr 55.5fr; } }
+
+/* A slider with three stages in one frame (Jury). --a and --b (0 to 1) are the two borders. */
+.cmp3 { --a: 0.468; --b: 0.532; --pa: calc(100% * var(--a)); --pb: calc(100% * var(--b)); aspect-ratio: 1; overflow: hidden; }
+.cmp3 img { position: absolute; inset: 0; height: calc(100% + 1px); }
+.cmp3 .lit { clip-path: inset(0 calc(100% - var(--pb)) 0 0); }
+.cmp3 .wire { clip-path: inset(0 calc(100% - var(--pa)) 0 0); }
+.cmp3 input { position: absolute; left: -22px; z-index: 2; width: calc(100% + 44px); height: 50%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; -webkit-appearance: none; appearance: none; }
+.cmp3 .a { top: 0; }
+.cmp3 .b { bottom: 0; }
+.cmp3 input::-webkit-slider-runnable-track { height: 100%; }
+.cmp3 input::-webkit-slider-thumb { -webkit-appearance: none; width: 44px; height: 100%; }
+.cmp3 input::-moz-range-thumb { width: 44px; height: 100%; border: 0; opacity: 0; }
+.cmp3 span { position: absolute; top: 0; bottom: 0; left: var(--pa); width: 2px; margin-left: -1px; background: #fff; pointer-events: none; }
+.cmp3 .lb { left: var(--pb); }
+.cmp3 span::after { content: ""; position: absolute; top: 14%; left: 50%; width: 36px; height: 36px; margin: -18px; border-radius: 50%; background: #fff; box-shadow: 0 0 14px rgba(0, 0, 0, 0.5); }
+.cmp3 .lb::after { top: 86%; }
+.cmp3 .a:focus-visible ~ .la::after, .cmp3 .b:focus-visible ~ .lb::after { outline: 3px solid #000; box-shadow: 0 0 0 6px #fff; }
+
+/* Five in a strip; on phones two by two, the last one full width (Jury) */
+.five { grid-template-columns: repeat(5, 1fr); }
+@media (max-width: 700px) {
+  .five { grid-template-columns: 1fr 1fr; }
+  .five figure:last-child { grid-column: 1 / -1; }
+  .both { grid-template-columns: 1fr 1fr; }
+}
