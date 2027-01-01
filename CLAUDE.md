@@ -71,7 +71,7 @@ Personal portfolio for Riday Raheja, a 3D artist (product visualization, motion 
 
 ## Landing page (/visuals)
 
-- `visuals/index.html` and `visuals/landing.css`, on top of `work.css` and `work.js`. It sells: each part names a detail you can see, then says what it means for the client ("For you: ..."), and it all leads to one button, an email to Riday (Riday, Dec 2026).
+- `visuals/index.html` and `visuals/landing.css`, on top of `work.css` and `work.js`. It sells high quality visuals made without a studio shoot, and leads to one button, an email to Riday. The text is about what the client gets and never describes the pictures: they are only there as proof of quality (Riday, Jan 2027).
 - No brand names in its text: they are placeholders. The "no call to action" rule above is for the home page only.
 
 ## Campaign showcase pages (/visuals/<name>)

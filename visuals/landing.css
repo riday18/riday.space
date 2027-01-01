@@ -4,7 +4,6 @@ main.land { width: auto; padding-inline: 0; padding-bottom: 0; overflow-x: clip;
 .land h1 { font-size: clamp(2.5rem, 5vw, 6rem); }
 .land h2 { font-size: clamp(1.9rem, 3vw, 3.5rem); }
 .land p { margin: 1.4rem 0 0; font-size: clamp(1.05rem, 1.15vw, 1.35rem); line-height: 1.5; color: var(--soft); max-width: 34em; text-wrap: pretty; }
-.land .you { color: #fff; font-weight: 600; }
 .go { display: inline-block; margin-top: 2rem; padding: 0.95em 1.6em; border-radius: 99px; background: #fff; color: #000; font-weight: 600; font-size: clamp(1.05rem, 1.15vw, 1.35rem); text-decoration: none; transition: box-shadow 0.3s, scale 0.3s; }
 .go:hover, .go:focus-visible { scale: 1.04; box-shadow: 0 0 40px rgba(255, 255, 255, 0.45); }
 .more { display: inline-block; margin-top: 1.4rem; padding: 0.4em 0; color: var(--soft); text-underline-offset: 0.25em; }
