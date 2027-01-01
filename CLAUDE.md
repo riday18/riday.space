@@ -69,9 +69,14 @@ Personal portfolio for Riday Raheja, a 3D artist (product visualization, motion 
 - Each board has its own look (`board.look`: background, pattern, corners, node names, wires), set from the palette button; presets are `LOOKS` in `board.js`. Pictures can carry words (`cap`, `capSize`).
 - Share button: one view-only link per board (`/moodboard/#view=<token>`, D1 table `shares`), no account needed. The Worker's `shared/` route only gives that board and the files on it; turning the link off kills it for good (a new one gets a new token).
 
+## Landing page (/visuals)
+
+- `visuals/index.html` and `visuals/landing.css`, on top of `work.css` and `work.js`. It sells high quality visuals made without a studio shoot, and leads to one button, an email to Riday. The text is about what the client gets and never describes the pictures: they are only there as proof of quality (Riday, Jan 2027).
+- No brand names in its text: they are placeholders. The "no call to action" rule above is for the home page only.
+
 ## Campaign showcase pages (/visuals/<name>)
 
-- `visuals/deez/`, `visuals/zero/`, `visuals/jury/` and `visuals/blink/` (an `index.html` and `img/` each), plus the shared `visuals/work.css`. Copy a folder for the next campaign.
+- `visuals/deez/`, `visuals/zero/`, `visuals/jury/` and `visuals/blink/` (an `index.html` and `img/` each), plus the shared `visuals/work.css` and `visuals/work.js`. `work.js` gives the pictures the home tiles' float, cursor push and halo (same numbers as `show()` in `app.js`); a slider holds still under the cursor. Pictures sit in a centred frame with 32px gaps (Riday, Dec 2026: full-width was too big). Copy a folder for the next campaign.
 - Jury's sliders have three stages in one frame (`.cmp3`: grey model, lit render, worn on a hand); the script at the end of its page keeps the two borders from crossing.
 - Deez and Zero each have a tile in the home page collage: a project in `content/projects.json` with `link` set to its page (a tile without `link` opens the pop-up viewer).
 - The brands are invented; the pages show the visual fidelity of Riday's work and must not look like brand pages. The only visible words are the campaign name: no description line and no labels on the model-to-final slider (Riday, Dec 2026). No empty slots.
